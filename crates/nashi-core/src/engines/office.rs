@@ -6,7 +6,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use super::{epub, htmlsafe, pdf, textclip, Ctx, Input, Produced};
+use super::{epub, htmlsafe, pdf, sheetfit, textclip, Ctx, Input, Produced};
 use crate::catalog::{category_of, Category};
 use crate::deps::require;
 use crate::events::{ErrorCode, JobError, JobResult};
@@ -496,7 +496,11 @@ pub fn convert(ctx: &Ctx, input: &Input, target: &str) -> JobResult<Produced> {
         }
         "jpg" | "png" => {
             ctx.progress(None, "Converting with LibreOffice");
-            let pdf_path = soffice(ctx, &src, "pdf", lo_infilter(&src_ext), &work)?;
+            let pdf_path = if category_of(&src_ext) == Category::Spreadsheet {
+                spreadsheet_pdf(ctx, &src, &src_ext, &work)?
+            } else {
+                soffice(ctx, &src, "pdf", lo_infilter(&src_ext), &work)?
+            };
             pdf::to_images(ctx, &pdf_path, input.stem(), &input.out_dir, target)
         }
         "pdf" if src_ext == "html" => {
@@ -529,9 +533,34 @@ pub fn convert(ctx: &Ctx, input: &Input, target: &str) -> JobResult<Produced> {
                     "spreadsheet to text is not supported",
                 ));
             }
+            if category_of(&src_ext) == Category::Spreadsheet && target == "pdf" {
+                ctx.progress(None, "Converting with LibreOffice");
+                let staged = input.stage("", "pdf")?;
+                let produced = spreadsheet_pdf(ctx, &src, &src_ext, &work)?;
+                staged.take_from(&produced)?;
+                return Ok(staged.commit()?.into());
+            }
             soffice_to_output(ctx, input, &src, filter, lo_infilter(&src_ext), target)
         }
     }
+}
+
+/// Spreadsheet to PDF with pages that fit the sheet: saved as flat ODS
+/// first, page styles rewritten by [`sheetfit`] (wide sheets landscape,
+/// every sheet one page wide), then printed. Falls back to a direct
+/// conversion when the flat ODS step fails.
+fn spreadsheet_pdf(ctx: &Ctx, src: &Path, src_ext: &str, work: &WorkDir) -> JobResult<PathBuf> {
+    let flat_work = WorkDir::new_in(work.path())?;
+    let flat = soffice(ctx, src, "fods", lo_infilter(src_ext), &flat_work)
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok());
+    let Some(flat) = flat else {
+        return soffice(ctx, src, "pdf", lo_infilter(src_ext), work);
+    };
+    let sheet = work.join("sheet.fods");
+    std::fs::write(&sheet, sheetfit::fit_pages(&flat).unwrap_or(flat))?;
+    drop(flat_work);
+    soffice(ctx, &sheet, "pdf", None, work)
 }
 
 #[cfg(test)]

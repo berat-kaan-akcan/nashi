@@ -9,6 +9,7 @@ pub mod metadata;
 pub mod office;
 pub mod pagedoc;
 pub mod pdf;
+pub mod sheetfit;
 pub mod subtitle;
 pub mod textclip;
 pub mod zipw;

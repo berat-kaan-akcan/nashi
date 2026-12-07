@@ -330,6 +330,45 @@ fn spreadsheet_routes() {
     r.ok();
 }
 
+/// A sheet wider than a portrait page prints landscape, one page wide;
+/// a narrow one stays portrait.
+#[test]
+fn spreadsheet_pdf_fits_page_width() {
+    need!("soffice", "pdfinfo");
+    let d = tempfile::tempdir().unwrap();
+    let pages = |pdf: &Path| {
+        let out = Command::new("pdfinfo").arg(pdf).output().unwrap();
+        let info = String::from_utf8_lossy(&out.stdout).into_owned();
+        let field = |k: &str| {
+            info.lines()
+                .find_map(|l| l.strip_prefix(k))
+                .unwrap()
+                .trim()
+                .to_string()
+        };
+        let size: Vec<f64> = field("Page size:")
+            .split_whitespace()
+            .filter_map(|w| w.parse().ok())
+            .collect();
+        (field("Pages:").parse::<u32>().unwrap(), size[0] > size[1])
+    };
+    // Twenty default-width columns: about 45 cm of content.
+    let row: Vec<String> = (1..=20).map(|i| format!("col{i}")).collect();
+    let wide = text(d.path(), "wide.csv", &format!("{}\n", row.join(",")));
+    let r = convert("pdf", &[&wide]);
+    r.ok();
+    let (n, landscape) = pages(&r.one());
+    assert!(landscape, "wide sheet should be landscape");
+    assert_eq!(n, 1, "wide sheet should fit one page wide");
+
+    let narrow = text(d.path(), "narrow.csv", "a,b\n1,2\n");
+    let r = convert("pdf", &[&narrow]);
+    r.ok();
+    let (n, landscape) = pages(&r.one());
+    assert!(!landscape, "narrow sheet should stay portrait");
+    assert_eq!(n, 1);
+}
+
 #[test]
 fn epub_source_routes() {
     need!("soffice");
