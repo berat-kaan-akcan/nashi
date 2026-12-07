@@ -14,6 +14,8 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 
+#include <functional>
+
 Q_LOGGING_CATEGORY(lcInputd, "nashi.inputd")
 
 namespace {
@@ -176,7 +178,51 @@ QString InputdConfig::rewriteChords(const QString &text, const QMap<QString, QSt
     return out.join(QLatin1Char('\n')) + QLatin1Char('\n');
 }
 
-bool InputdConfig::writeChords(const QString &path, const QMap<QString, QString> &chords, QString *error)
+QString InputdConfig::topLevelValue(const QString &text, const QString &key)
+{
+    const auto lines = text.split(QLatin1Char('\n'));
+    for (const QString &raw : lines) {
+        const QString code = stripComment(raw);
+        if (!sectionOf(code).isEmpty())
+            break;
+        const auto [k, value] = keyValueOf(code);
+        if (k == key)
+            return value;
+    }
+    return {};
+}
+
+QString InputdConfig::rewriteTopLevel(const QString &text, const QString &key, const QString &rawValue)
+{
+    const QString line = QStringLiteral("%1 = %2").arg(key, rawValue);
+    QStringList lines = text.split(QLatin1Char('\n'));
+    if (!lines.isEmpty() && lines.constLast().isEmpty())
+        lines.removeLast();
+    int insertAt = -1; // after the last top-level key
+    for (int i = 0; i < lines.size(); ++i) {
+        const QString code = stripComment(lines.at(i));
+        if (!sectionOf(code).isEmpty()) {
+            if (insertAt < 0)
+                insertAt = i;
+            break;
+        }
+        const auto [k, value] = keyValueOf(code);
+        if (k == key) {
+            lines[i] = line;
+            return lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
+        }
+        if (!k.isEmpty())
+            insertAt = i + 1;
+    }
+    if (insertAt < 0)
+        insertAt = lines.size();
+    lines.insert(insertAt, line);
+    return lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
+}
+
+namespace {
+// Reads `path` (missing = empty), applies `edit` and atomically replaces it.
+bool rewriteFile(const QString &path, const std::function<QString(const QString &)> &edit, QString *error)
 {
     QString text;
     QFile in(path);
@@ -197,12 +243,23 @@ bool InputdConfig::writeChords(const QString &path, const QMap<QString, QString>
     }
     // QSaveFile: temp file in the same directory, renamed over the target.
     QSaveFile out(path);
-    if (!out.open(QIODevice::WriteOnly) || out.write(rewriteChords(text, chords).toUtf8()) < 0 || !out.commit()) {
+    if (!out.open(QIODevice::WriteOnly) || out.write(edit(text).toUtf8()) < 0 || !out.commit()) {
         if (error)
             *error = QStringLiteral("cannot write %1: %2").arg(path, out.errorString());
         return false;
     }
     return true;
+}
+} // namespace
+
+bool InputdConfig::writeChords(const QString &path, const QMap<QString, QString> &chords, QString *error)
+{
+    return rewriteFile(path, [&](const QString &text) { return rewriteChords(text, chords); }, error);
+}
+
+bool InputdConfig::writeTopLevel(const QString &path, const QString &key, const QString &rawValue, QString *error)
+{
+    return rewriteFile(path, [&](const QString &text) { return rewriteTopLevel(text, key, rawValue); }, error);
 }
 
 InputdClient::InputdClient(QObject *parent)
@@ -228,6 +285,8 @@ void InputdClient::connectBus()
     bus.connect(kService, kPath, kInterface, QStringLiteral("DragStarted"), this, SLOT(onDragStarted()));
     bus.connect(kService, kPath, kInterface, QStringLiteral("ChordStarted"), this, SLOT(onChordStarted(QString)));
     bus.connect(kService, kPath, kInterface, QStringLiteral("ChordReleased"), this, SLOT(onChordReleased()));
+    bus.connect(kService, kPath, kInterface, QStringLiteral("ChordCancelled"), this, SLOT(onChordCancelled()));
+    bus.connect(kService, kPath, kInterface, QStringLiteral("WheelScrolled"), this, SLOT(onWheelScrolled(int)));
     bus.connect(kService, kPath, kInterface, QStringLiteral("DragEnded"), this, SLOT(onDragEnded()));
     bus.connect(kService, kPath, kProps, QStringLiteral("PropertiesChanged"), this,
                 SLOT(onPropertiesChanged(QString, QVariantMap, QStringList)));
@@ -348,6 +407,18 @@ void InputdClient::onChordReleased()
     Q_EMIT chordReleased();
 }
 
+void InputdClient::onChordCancelled()
+{
+    m_mode.clear();
+    Q_EMIT stateChanged();
+    Q_EMIT chordCancelled();
+}
+
+void InputdClient::onWheelScrolled(int steps)
+{
+    Q_EMIT wheelScrolled(steps);
+}
+
 void InputdClient::onDragEnded()
 {
     m_dragging = false;
@@ -380,10 +451,44 @@ void InputdClient::reloadChords()
     if (f.open(QIODevice::ReadOnly))
         text = QString::fromUtf8(f.readAll());
     const auto chords = InputdConfig::parseChords(text);
-    if (chords != m_chords) {
+    const QString ignore = InputdConfig::topLevelValue(text, QStringLiteral("ignore_shortcuts"));
+    const bool ignoreShortcuts = ignore != QLatin1String("false");
+    bool ok = false;
+    int delay = InputdConfig::topLevelValue(text, QStringLiteral("chord_delay_ms")).toInt(&ok);
+    if (!ok || delay < 0 || delay > InputdConfig::kMaxChordDelayMs)
+        delay = InputdConfig::kDefaultChordDelayMs;
+    if (chords != m_chords || ignoreShortcuts != m_ignoreShortcuts || delay != m_chordDelayMs) {
         m_chords = chords;
+        m_ignoreShortcuts = ignoreShortcuts;
+        m_chordDelayMs = delay;
         Q_EMIT chordsChanged();
     }
+}
+
+bool InputdClient::writeSetting(const QString &key, const QString &rawValue)
+{
+    QString error;
+    if (!InputdConfig::writeTopLevel(m_configPath, key, rawValue, &error)) {
+        qCWarning(lcInputd) << "Writing the inputd config failed:" << error;
+        setConfigError(tr("Could not save the drag chords: %1").arg(error));
+        return false;
+    }
+    setConfigError(QString());
+    reloadChords();
+    reload();
+    return true;
+}
+
+bool InputdClient::setIgnoreShortcuts(bool on)
+{
+    return writeSetting(QStringLiteral("ignore_shortcuts"), on ? QStringLiteral("true") : QStringLiteral("false"));
+}
+
+bool InputdClient::setChordDelayMs(int ms)
+{
+    if (ms < 0 || ms > InputdConfig::kMaxChordDelayMs)
+        return false;
+    return writeSetting(QStringLiteral("chord_delay_ms"), QString::number(ms));
 }
 
 bool InputdClient::setChords(const QString &convertKey, const QString &toolsKey, const QString &actionsKey)

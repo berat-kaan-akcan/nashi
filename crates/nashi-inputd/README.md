@@ -10,12 +10,15 @@ Wayland no app can see global input, so the daemon reads `/dev/input/event*` dir
 - **Never grabs devices** (no `EVIOCGRAB`): the compositor and apps get every event
   unchanged.
 - **Only these events are looked at:** `BTN_LEFT`, `BTN_TOUCH` (finger lift, only to reset
-  touchpad motion deltas), left/right Shift, Ctrl and Alt, and `REL_X`/`REL_Y`/`ABS_X`/`ABS_Y`.
-  Everything else is dropped right after a code comparison, without being stored.
+  touchpad motion deltas), left/right Shift, Ctrl, Alt and Meta, `REL_X`/`REL_Y`/`ABS_X`/`ABS_Y`
+  and `REL_WHEEL`. Any other keyboard key going down becomes a bare "some key was pressed"
+  (for shortcut detection, e.g. Alt+Tab); its code is not kept. Everything else is dropped
+  right after a code comparison, without being stored.
 - **Never logs key codes or text.** Logs only contain device names/paths, permission
   problems and (at debug level) drag/chord state ("drag started", "chord started: convert").
 - **Output is coarse:** the bus only ever sees `DragStarted`, `ChordStarted(mode)`,
-  `ChordReleased`, `DragEnded` and `GetState() → (dragging, mode)`.
+  `ChordReleased`, `ChordCancelled`, `WheelScrolled(steps)`, `DragEnded` and
+  `GetState() → (dragging, mode)`.
 - Runs as your user, no root, no network (the systemd unit restricts sockets to `AF_UNIX`).
 
 Caveat: to read evdev your user must be in the `input` group, which lets *any* program you
@@ -50,6 +53,8 @@ reload. Re-read via `Reload()` on D-Bus or `SIGHUP` (`systemctl --user reload na
 enabled = true
 drag_hold_ms = 120     # 0..=10000
 drag_move_px = 8       # 0..=10000, see "Motion units"
+chord_delay_ms = 150   # 0..=2000, hold a modifier this long before the wheel opens
+ignore_shortcuts = true # a modifier used with another key (Alt+Tab) opens no wheel
 [chords]               # "convert" | "tools" | "actions" | "none"
 shift = "convert"
 ctrl  = "tools"
@@ -69,6 +74,10 @@ Logging: `NASHI_INPUTD_LOG=debug` (or `RUST_LOG`).
   falls back to the newest one still held. Left/right keys are tracked separately, so
   releasing one of two held Shifts keeps the chord.
 - Releasing the button ends with `DragEnded` only (no `ChordReleased` before it).
+- A modifier counts only after `chord_delay_ms`. With `ignore_shortcuts`, pressing any other
+  key marks the held modifiers as used for a shortcut until they are released; if a wheel was
+  shown, `ChordCancelled` hides it.
+- Mouse wheel notches during a drag with a wheel shown are sent as `WheelScrolled`.
 - `Enabled` (D-Bus property) is a runtime switch and is not written to the config file;
   `Reload()` resets it to the file's `enabled`. Disabling during a drag emits a final
   `DragEnded`. The daemon also emits `DragEnded` when it is stopped mid-drag.

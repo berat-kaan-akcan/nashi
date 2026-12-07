@@ -442,6 +442,48 @@ private Q_SLOTS:
         QCOMPARE(InputdConfig::parseChords(out), wanted);
     }
 
+    void topLevelSettings()
+    {
+        const QString text = QStringLiteral("# mine\nenabled = true # keep\ndrag_hold_ms = 90\n\n[chords]\nshift = \"convert\"\nchord_delay_ms = 7\n");
+        QCOMPARE(InputdConfig::topLevelValue(text, QStringLiteral("drag_hold_ms")), QStringLiteral("90"));
+        // Keys inside a section are not top-level.
+        QCOMPARE(InputdConfig::topLevelValue(text, QStringLiteral("chord_delay_ms")), QString());
+
+        const QString added = InputdConfig::rewriteTopLevel(text, QStringLiteral("chord_delay_ms"), QStringLiteral("200"));
+        QCOMPARE(added, QStringLiteral("# mine\nenabled = true # keep\ndrag_hold_ms = 90\nchord_delay_ms = 200\n\n[chords]\nshift = \"convert\"\nchord_delay_ms = 7\n"));
+        const QString changed = InputdConfig::rewriteTopLevel(added, QStringLiteral("chord_delay_ms"), QStringLiteral("0"));
+        QCOMPARE(InputdConfig::topLevelValue(changed, QStringLiteral("chord_delay_ms")), QStringLiteral("0"));
+        QCOMPARE(changed.count(QStringLiteral("chord_delay_ms")), 2);
+
+        QCOMPARE(InputdConfig::rewriteTopLevel(QString(), QStringLiteral("ignore_shortcuts"), QStringLiteral("false")),
+                 QStringLiteral("ignore_shortcuts = false\n"));
+        QCOMPARE(InputdConfig::rewriteTopLevel(QStringLiteral("[chords]\n"), QStringLiteral("ignore_shortcuts"), QStringLiteral("true")),
+                 QStringLiteral("ignore_shortcuts = true\n[chords]\n"));
+    }
+
+    void clientShortcutSettings()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("nashi/inputd.toml"));
+        InputdClient client(path, nullptr);
+        QVERIFY(client.ignoreShortcuts());
+        QCOMPARE(client.chordDelayMs(), InputdConfig::kDefaultChordDelayMs);
+
+        QVERIFY(client.setIgnoreShortcuts(false));
+        QVERIFY(client.setChordDelayMs(300));
+        QVERIFY(!client.setChordDelayMs(-1));
+        QVERIFY(!client.ignoreShortcuts());
+        QCOMPARE(client.chordDelayMs(), 300);
+        // The chord section is untouched by the new keys and vice versa.
+        QVERIFY(client.setChords(QStringLiteral("ctrl"), QStringLiteral("shift"), QStringLiteral("alt")));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(f.readAll());
+        QCOMPARE(InputdConfig::topLevelValue(text, QStringLiteral("ignore_shortcuts")), QStringLiteral("false"));
+        QCOMPARE(InputdConfig::topLevelValue(text, QStringLiteral("chord_delay_ms")), QStringLiteral("300"));
+        QCOMPARE(InputdConfig::parseChords(text).value(QStringLiteral("shift")), QStringLiteral("tools"));
+    }
+
     void clientSetChordsWritesAtomically()
     {
         QTemporaryDir dir;

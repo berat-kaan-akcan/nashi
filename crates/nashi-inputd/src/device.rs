@@ -63,6 +63,15 @@ const KEYS: [KeyCode; 9] = [
     KeyCode::KEY_RIGHTMETA,
 ];
 
+/// Keyboard keys (not buttons) other than [`KEYS`]: `KEY_ESC` up to
+/// `KEY_MICMUTE`, and the extended `KEY_OK` … range before the joystick
+/// `BTN_TRIGGER_HAPPY` buttons. Only "some key went down" is reported, never
+/// which one.
+fn is_other_key(code: u16) -> bool {
+    ((1..0x100).contains(&code) || (0x160..0x2c0).contains(&code))
+        && !KEYS.iter().any(|k| k.0 == code)
+}
+
 const MODS: [(Modifier, Side); 8] = [
     (Modifier::Shift, Side::Left),
     (Modifier::Shift, Side::Right),
@@ -168,6 +177,8 @@ pub struct Translator {
     /// Bitmask over [`KEYS`] of what this device currently holds.
     held: u16,
     rel: (f64, f64),
+    /// Wheel notches in the current frame.
+    wheel: i32,
     abs: (Option<f64>, Option<f64>),
     dropping: bool,
     /// Physical BTN_LEFT state; the reported button is `phys_left || tap drag`.
@@ -193,6 +204,7 @@ impl Translator {
             caps,
             held: 0,
             rel: (0.0, 0.0),
+            wheel: 0,
             abs: (None, None),
             dropping: false,
             phys_left: false,
@@ -288,6 +300,10 @@ impl Translator {
     }
 
     fn flush_motion(&mut self, out: &mut Vec<Input>) {
+        if self.wheel != 0 {
+            out.push(Input::Scroll { steps: self.wheel });
+            self.wheel = 0;
+        }
         if self.rel != (0.0, 0.0) {
             out.push(Input::RelMotion {
                 dx: self.rel.0,
@@ -322,6 +338,7 @@ impl Translator {
             if code == SynchronizationCode::SYN_DROPPED.0 {
                 self.dropping = true;
                 self.rel = (0.0, 0.0);
+                self.wheel = 0;
                 self.abs = (None, None);
                 return Feed::Ok;
             }
@@ -372,12 +389,17 @@ impl Translator {
                 if let Tap::Touch { disqualified, .. } = &mut self.tap {
                     *disqualified = true;
                 }
+            } else if value == 1 && is_other_key(code) {
+                // A new press only (not autorepeat or release).
+                out.push(Input::OtherKey);
             }
         } else if ty == EventType::RELATIVE {
             if code == RelativeAxisCode::REL_X.0 {
                 self.rel.0 += f64::from(value);
             } else if code == RelativeAxisCode::REL_Y.0 {
                 self.rel.1 += f64::from(value);
+            } else if code == RelativeAxisCode::REL_WHEEL.0 {
+                self.wheel = self.wheel.saturating_add(value);
             }
         } else if ty == EventType::ABSOLUTE {
             if let Some((min_x, min_y, scale)) = self.caps.abs {
@@ -738,8 +760,49 @@ mod tests {
             out,
             vec![
                 Input::ButtonDown { device: 7 },
+                Input::Scroll { steps: 1 },
                 Input::RelMotion { dx: 3.0, dy: -4.0 },
                 Input::ButtonUp { device: 7 },
+            ]
+        );
+    }
+
+    #[test]
+    fn other_keys_report_presses_only() {
+        let kb = Caps {
+            pointer: false,
+            keyboard: true,
+            abs: None,
+            touchpad: false,
+        };
+        let mut tr = Translator::new(2, kb);
+        let out = feed_all(
+            &mut tr,
+            &[
+                key(KeyCode::KEY_LEFTALT, 1),
+                key(KeyCode::KEY_TAB, 1),
+                key(KeyCode::KEY_TAB, 2),
+                key(KeyCode::KEY_TAB, 0),
+                key(KeyCode::KEY_F4, 1),
+                key(KeyCode::KEY_VOLUMEUP, 1),
+                key(KeyCode::KEY_OK, 1),
+                // Buttons are not keys.
+                key(KeyCode::BTN_SIDE, 1),
+                key(KeyCode::BTN_TRIGGER_HAPPY1, 1),
+            ],
+        );
+        assert_eq!(
+            out,
+            vec![
+                Input::ModifierDown {
+                    device: 2,
+                    modifier: Modifier::Alt,
+                    side: Side::Left
+                },
+                Input::OtherKey,
+                Input::OtherKey,
+                Input::OtherKey,
+                Input::OtherKey,
             ]
         );
     }
@@ -769,6 +832,7 @@ mod tests {
         assert_eq!(
             out,
             vec![
+                Input::OtherKey,
                 Input::ModifierDown {
                     device: 2,
                     modifier: Modifier::Shift,

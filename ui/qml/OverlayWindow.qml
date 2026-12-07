@@ -39,10 +39,28 @@ Window {
         selection: root.ctl.selection
         wheelScale: App.settings.wheelScale
         soundEnabled: App.settings.wheelSound
-        centerX: root.clamp(root.ctl.anchor.x, outerRadius + 8, Math.max(outerRadius + 8, root.width - outerRadius - 8))
+        // Room for the mode arrows on both sides.
+        readonly property real sideReach: outerRadius + arrowGap + arrowSize + 8
+        centerX: root.clamp(root.ctl.anchor.x, sideReach, Math.max(sideReach, root.width - sideReach))
         centerY: root.clamp(root.ctl.anchor.y, outerRadius + 8, Math.max(outerRadius + 8, root.height - outerRadius - 8))
         onSliceClicked: (index) => root.ctl.choose(index)
         onCancelClicked: root.ctl.cancel()
+        onModeStepRequested: (step) => root.ctl.cycleMode(step)
+    }
+
+    // Pick stage: the mouse wheel switches wheels (during a drag the daemon
+    // reports the wheel instead, since the compositor owns the pointer).
+    WheelHandler {
+        enabled: root.isHost && root.stage === OverlayController.Pick
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        property real acc: 0
+        onWheel: (event) => {
+            acc += event.angleDelta.y
+            if (Math.abs(acc) >= 120) {
+                root.ctl.cycleMode(acc < 0 ? 1 : -1)
+                acc = 0
+            }
+        }
     }
 
     DropArea {
@@ -65,9 +83,11 @@ Window {
         }
         onExited: {
             wheel.hoveredIndex = -1
+            wheel.arrowHover = 0
             root.ctl.dragLeft(root)
         }
         onDropped: (drop) => {
+            wheel.arrowHover = 0
             drop.action = Qt.CopyAction
             drop.accept(Qt.CopyAction)
             const slice = root.stage === OverlayController.Live ? wheel.sliceAt(drop.x, drop.y) : -3
@@ -94,6 +114,14 @@ Window {
             case Qt.Key_Return:
             case Qt.Key_Enter:
                 wheel.activateHighlight()
+                break
+            case Qt.Key_Tab:
+            case Qt.Key_PageDown:
+                root.ctl.cycleMode(1)
+                break
+            case Qt.Key_Backtab:
+            case Qt.Key_PageUp:
+                root.ctl.cycleMode(-1)
                 break
             default:
                 return

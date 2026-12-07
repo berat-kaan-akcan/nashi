@@ -38,6 +38,18 @@
 //! * **Reload**: new thresholds apply immediately; new chord mappings are
 //!   re-evaluated against the held modifiers, so an active chord may switch
 //!   mode or be released.
+//! * **Chord delay**: a modifier counts only once it has been held for
+//!   `chord_delay_ms`, so a quick shortcut such as Alt+Tab never flashes the
+//!   wheel. A modifier held since before the drag counts at once if it has
+//!   been held long enough.
+//! * **Shortcuts** (`ignore_shortcuts`): any other key going down (Tab, F4,
+//!   a letter …; which one is never recorded) marks every modifier held at
+//!   that moment as used for a shortcut. A used modifier opens no wheel until
+//!   it is released and pressed again. If a wheel was shown during the drag,
+//!   `ChordCancelled` tells the UI to hide it.
+//! * **Scroll**: while dragging with a wheel shown (since the last
+//!   `DragStarted`/`ChordCancelled`), mouse wheel notches are forwarded as
+//!   `WheelScrolled(steps)`, positive = away from the user.
 
 use std::collections::HashMap;
 
@@ -125,6 +137,13 @@ pub enum Input {
     DeviceRemoved {
         device: DeviceId,
     },
+    /// A key other than the tracked modifiers went down. Carries no key code
+    /// on purpose.
+    OtherKey,
+    /// Mouse wheel notches (positive = away from the user).
+    Scroll {
+        steps: i32,
+    },
 }
 
 /// D-Bus level outputs.
@@ -133,6 +152,9 @@ pub enum Output {
     DragStarted,
     ChordStarted(Mode),
     ChordReleased,
+    /// The wheel was shown but a modifier was used for a shortcut: hide it.
+    ChordCancelled,
+    WheelScrolled(i32),
     DragEnded,
 }
 
@@ -141,6 +163,10 @@ pub enum Output {
 pub struct Settings {
     pub drag_hold_ms: u64,
     pub drag_move_px: f64,
+    /// A modifier opens a wheel only after being held this long.
+    pub chord_delay_ms: u64,
+    /// Another key pressed with a modifier makes it a shortcut, not a chord.
+    pub ignore_shortcuts: bool,
     pub shift: Option<Mode>,
     pub ctrl: Option<Mode>,
     pub alt: Option<Mode>,
@@ -152,6 +178,8 @@ impl Default for Settings {
         Settings {
             drag_hold_ms: 120,
             drag_move_px: 8.0,
+            chord_delay_ms: 150,
+            ignore_shortcuts: true,
             shift: Some(Mode::Convert),
             ctrl: Some(Mode::Tools),
             alt: Some(Mode::Actions),
@@ -178,6 +206,17 @@ struct KeyId {
     side: Side,
 }
 
+/// A held modifier key.
+#[derive(Debug, Clone, Copy)]
+struct Held {
+    /// Press order (higher = newer).
+    seq: u64,
+    /// When it went down (ms).
+    since: u64,
+    /// Used for a shortcut: ignored until released.
+    spent: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Phase {
     Idle,
@@ -197,12 +236,17 @@ pub struct Machine {
     enabled: bool,
     phase: Phase,
     buttons_held: Vec<DeviceId>,
-    /// Held modifier keys with a press sequence number (higher = newer).
-    keys: HashMap<KeyId, u64>,
+    /// Held modifier keys.
+    keys: HashMap<KeyId, Held>,
     seq: u64,
     abs_last: HashMap<DeviceId, (Option<f64>, Option<f64>)>,
     /// Mode currently announced to the UI (only meaningful while dragging).
     announced: Option<Mode>,
+    /// A wheel was announced during this drag and not cancelled since (the UI
+    /// keeps it after `ChordReleased`).
+    shown: bool,
+    /// Time of the event being handled (ms).
+    now: u64,
 }
 
 impl Machine {
@@ -216,6 +260,8 @@ impl Machine {
             seq: 0,
             abs_last: HashMap::new(),
             announced: None,
+            shown: false,
+            now: 0,
         }
     }
 
@@ -242,11 +288,18 @@ impl Machine {
         (self.dragging(), mode)
     }
 
-    /// Effective mode from held mapped modifiers: most recently pressed wins.
+    /// When a held key starts to count as a chord.
+    fn ready_at(&self, h: &Held) -> u64 {
+        h.since.saturating_add(self.settings.chord_delay_ms)
+    }
+
+    /// Effective mode from held mapped modifiers that are past the chord
+    /// delay and not used for a shortcut: most recently pressed wins.
     fn effective_mode(&self) -> Option<Mode> {
         self.keys
             .iter()
-            .filter_map(|(k, seq)| self.settings.mode_for(k.modifier).map(|m| (*seq, m)))
+            .filter(|(_, h)| !h.spent && self.ready_at(h) <= self.now)
+            .filter_map(|(k, h)| self.settings.mode_for(k.modifier).map(|m| (h.seq, m)))
             .max_by_key(|(seq, _)| *seq)
             .map(|(_, m)| m)
     }
@@ -258,7 +311,10 @@ impl Machine {
         let eff = self.effective_mode();
         if eff != self.announced {
             match eff {
-                Some(m) => out.push(Output::ChordStarted(m)),
+                Some(m) => {
+                    out.push(Output::ChordStarted(m));
+                    self.shown = true;
+                }
                 None => out.push(Output::ChordReleased),
             }
             self.announced = eff;
@@ -272,6 +328,7 @@ impl Machine {
             {
                 self.phase = Phase::Dragging;
                 self.announced = None;
+                self.shown = false;
                 out.push(Output::DragStarted);
                 self.sync_chord(out);
             }
@@ -291,10 +348,12 @@ impl Machine {
         }
         self.phase = Phase::Idle;
         self.announced = None;
+        self.shown = false;
     }
 
     /// Feed one input event at time `now` (monotonic ms).
     pub fn handle(&mut self, now: u64, input: Input) -> Vec<Output> {
+        self.now = self.now.max(now);
         let mut out = Vec::new();
         match input {
             Input::ButtonDown { device } => {
@@ -355,7 +414,11 @@ impl Machine {
                 // Key repeat / duplicate down: keep the original press order.
                 if let std::collections::hash_map::Entry::Vacant(e) = self.keys.entry(key) {
                     self.seq += 1;
-                    e.insert(self.seq);
+                    e.insert(Held {
+                        seq: self.seq,
+                        since: now,
+                        spent: false,
+                    });
                 }
                 self.sync_chord(&mut out);
             }
@@ -380,6 +443,23 @@ impl Machine {
                     self.sync_chord(&mut out);
                 }
             }
+            Input::OtherKey => {
+                if self.settings.ignore_shortcuts && !self.keys.is_empty() {
+                    for h in self.keys.values_mut() {
+                        h.spent = true;
+                    }
+                    if self.dragging() && self.shown {
+                        out.push(Output::ChordCancelled);
+                        self.shown = false;
+                    }
+                    self.announced = None;
+                }
+            }
+            Input::Scroll { steps } => {
+                if self.dragging() && self.shown && steps != 0 {
+                    out.push(Output::WheelScrolled(steps));
+                }
+            }
         }
         out
     }
@@ -395,18 +475,31 @@ impl Machine {
 
     /// Advance time without input so the hold threshold can trigger.
     pub fn tick(&mut self, now: u64) -> Vec<Output> {
+        self.now = self.now.max(now);
         let mut out = Vec::new();
         self.check_threshold(now, &mut out);
+        self.sync_chord(&mut out);
         out
     }
 
-    /// When the caller should call [`Machine::tick`] next, if ever. Only set
-    /// when the movement threshold is already met and only time is missing.
+    /// When the caller should call [`Machine::tick`] next, if ever: the drag
+    /// hold threshold (once the movement threshold is met), or a held
+    /// modifier passing the chord delay during a drag.
     pub fn next_deadline(&self) -> Option<u64> {
         match self.phase {
             Phase::Pending { since, moved } if moved >= self.settings.drag_move_px => {
                 Some(since.saturating_add(self.settings.drag_hold_ms))
             }
+            Phase::Dragging => self
+                .keys
+                .iter()
+                .filter(|(k, h)| {
+                    !h.spent
+                        && self.settings.mode_for(k.modifier).is_some()
+                        && self.ready_at(h) > self.now
+                })
+                .map(|(_, h)| self.ready_at(h))
+                .min(),
             _ => None,
         }
     }
@@ -431,6 +524,7 @@ impl Machine {
 
     /// Apply new settings (Reload). Mappings are re-evaluated immediately.
     pub fn apply_settings(&mut self, now: u64, settings: Settings) -> Vec<Output> {
+        self.now = self.now.max(now);
         let mut out = Vec::new();
         self.settings = settings;
         self.sync_chord(&mut out);
@@ -483,8 +577,20 @@ mod tests {
     }
     use Step::*;
 
+    /// The original semantics: no chord delay.
+    fn base() -> Settings {
+        Settings {
+            chord_delay_ms: 0,
+            ..Settings::default()
+        }
+    }
+
     fn run(name: &str, steps: &[Step]) {
-        let mut m = Machine::new(Settings::default(), true);
+        run_with(name, base(), steps)
+    }
+
+    fn run_with(name: &str, settings: Settings, steps: &[Step]) {
+        let mut m = Machine::new(settings, true);
         for (i, step) in steps.iter().enumerate() {
             match step {
                 At(t, input, exp) => {
@@ -736,7 +842,7 @@ mod tests {
                     Apply(220, swapped, &[ChordStarted(Mode::Actions)]),
                     State(true, "actions"),
                     Apply(230, unmapped_shift, &[ChordReleased]),
-                    Apply(240, Settings::default, &[ChordStarted(Mode::Convert)]),
+                    Apply(240, base, &[ChordStarted(Mode::Convert)]),
                 ],
             ),
             (
@@ -856,34 +962,219 @@ mod tests {
     fn unmapped_alt() -> Settings {
         Settings {
             alt: None,
-            ..Settings::default()
+            ..base()
         }
     }
     fn unmapped_shift() -> Settings {
         Settings {
             shift: None,
-            ..Settings::default()
+            ..base()
         }
     }
     fn meta_actions() -> Settings {
         Settings {
             alt: None,
             meta: Some(Mode::Actions),
-            ..Settings::default()
+            ..base()
         }
     }
     fn swapped() -> Settings {
         Settings {
             shift: Some(Mode::Actions),
-            ..Settings::default()
+            ..base()
         }
     }
     fn slow() -> Settings {
         Settings {
             drag_hold_ms: 1000,
             drag_move_px: 20.0,
-            ..Settings::default()
+            ..base()
         }
+    }
+
+    #[test]
+    fn chord_delay() {
+        let cases: Vec<(&str, Vec<Step>)> = vec![
+            (
+                "modifier during drag waits for the delay",
+                vec![
+                    At(0, DOWN, &[]),
+                    At(200, rel(9.0), &[DragStarted]),
+                    At(300, md(Shift, Left), &[]),
+                    Tick(449, &[]),
+                    State(true, ""),
+                    Tick(450, &[ChordStarted(Mode::Convert)]),
+                    At(500, UP, &[DragEnded]),
+                ],
+            ),
+            (
+                "modifier held long before the drag counts at once",
+                vec![
+                    At(0, md(Shift, Left), &[]),
+                    At(500, DOWN, &[]),
+                    At(700, rel(9.0), &[DragStarted, ChordStarted(Mode::Convert)]),
+                ],
+            ),
+            (
+                "modifier pressed just before the drag waits for the rest",
+                vec![
+                    At(0, DOWN, &[]),
+                    At(100, md(Ctrl, Left), &[]),
+                    At(200, rel(9.0), &[DragStarted]),
+                    Tick(250, &[ChordStarted(Mode::Tools)]),
+                ],
+            ),
+            (
+                "quick tap never shows a wheel",
+                vec![
+                    At(0, DOWN, &[]),
+                    At(200, rel(9.0), &[DragStarted]),
+                    At(300, md(Alt, Left), &[]),
+                    At(380, mu(Alt, Left), &[]),
+                    Tick(500, &[]),
+                    State(true, ""),
+                ],
+            ),
+            (
+                "switching to a newer modifier also waits",
+                vec![
+                    At(0, md(Shift, Left), &[]),
+                    At(200, DOWN, &[]),
+                    At(400, rel(9.0), &[DragStarted, ChordStarted(Mode::Convert)]),
+                    At(500, md(Ctrl, Left), &[]),
+                    State(true, "convert"),
+                    Tick(650, &[ChordStarted(Mode::Tools)]),
+                ],
+            ),
+        ];
+        for (name, steps) in &cases {
+            run_with(name, Settings::default(), steps);
+        }
+    }
+
+    #[test]
+    fn shortcuts() {
+        let cases: Vec<(&str, Vec<Step>)> = vec![
+            (
+                "alt+tab before the delay: nothing at all",
+                vec![
+                    At(0, DOWN, &[]),
+                    At(200, rel(9.0), &[DragStarted]),
+                    At(300, md(Alt, Left), &[]),
+                    At(360, OtherKey, &[]),
+                    Tick(1000, &[]),
+                    At(1500, mu(Alt, Left), &[]),
+                    State(true, ""),
+                    At(1600, UP, &[DragEnded]),
+                ],
+            ),
+            (
+                "alt+tab after the wheel opened cancels it",
+                vec![
+                    At(0, DOWN, &[]),
+                    At(200, rel(9.0), &[DragStarted]),
+                    At(300, md(Alt, Left), &[]),
+                    Tick(450, &[ChordStarted(Mode::Actions)]),
+                    At(600, OtherKey, &[ChordCancelled]),
+                    State(true, ""),
+                    At(700, OtherKey, &[]),
+                    At(800, mu(Alt, Left), &[]),
+                    // Pressed again: a normal chord.
+                    At(900, md(Alt, Left), &[]),
+                    Tick(1050, &[ChordStarted(Mode::Actions)]),
+                ],
+            ),
+            (
+                "shortcut after the chord was released still hides the kept wheel",
+                vec![
+                    At(0, md(Shift, Left), &[]),
+                    At(200, DOWN, &[]),
+                    At(400, rel(9.0), &[DragStarted, ChordStarted(Mode::Convert)]),
+                    At(500, mu(Shift, Left), &[ChordReleased]),
+                    At(600, md(Alt, Left), &[]),
+                    At(650, OtherKey, &[ChordCancelled]),
+                    Tick(2000, &[]),
+                ],
+            ),
+            (
+                "modifier used for a shortcut before the drag opens nothing",
+                vec![
+                    At(0, md(Ctrl, Left), &[]),
+                    At(10, OtherKey, &[]),
+                    At(100, DOWN, &[]),
+                    At(300, rel(9.0), &[DragStarted]),
+                    Tick(1000, &[]),
+                    At(1100, mu(Ctrl, Left), &[]),
+                    At(1200, md(Ctrl, Left), &[]),
+                    Tick(1350, &[ChordStarted(Mode::Tools)]),
+                ],
+            ),
+            (
+                "other keys without a modifier do nothing",
+                vec![
+                    At(0, DOWN, &[]),
+                    At(200, rel(9.0), &[DragStarted]),
+                    At(300, OtherKey, &[]),
+                    At(400, md(Shift, Left), &[]),
+                    Tick(550, &[ChordStarted(Mode::Convert)]),
+                ],
+            ),
+        ];
+        for (name, steps) in &cases {
+            run_with(name, Settings::default(), steps);
+        }
+        run_with(
+            "shortcuts allowed when switched off",
+            Settings {
+                ignore_shortcuts: false,
+                ..Settings::default()
+            },
+            &[
+                At(0, DOWN, &[]),
+                At(200, rel(9.0), &[DragStarted]),
+                At(300, md(Alt, Left), &[]),
+                At(350, OtherKey, &[]),
+                Tick(450, &[ChordStarted(Mode::Actions)]),
+                At(500, OtherKey, &[]),
+                State(true, "actions"),
+            ],
+        );
+    }
+
+    #[test]
+    fn scroll() {
+        run(
+            "scroll only while a wheel is shown",
+            &[
+                At(0, Scroll { steps: 1 }, &[]),
+                At(1, DOWN, &[]),
+                At(200, rel(9.0), &[DragStarted]),
+                At(210, Scroll { steps: -1 }, &[]),
+                At(220, md(Shift, Left), &[ChordStarted(Mode::Convert)]),
+                At(230, Scroll { steps: -1 }, &[WheelScrolled(-1)]),
+                At(240, mu(Shift, Left), &[ChordReleased]),
+                // The UI keeps the wheel after a release, so scrolling still works.
+                At(250, Scroll { steps: 2 }, &[WheelScrolled(2)]),
+                At(260, Scroll { steps: 0 }, &[]),
+                At(300, UP, &[DragEnded]),
+                At(310, Scroll { steps: 1 }, &[]),
+            ],
+        );
+    }
+
+    #[test]
+    fn deadline_for_chord_delay() {
+        let mut m = Machine::new(Settings::default(), true);
+        m.handle(0, DOWN);
+        m.handle(200, rel(9.0));
+        assert_eq!(m.next_deadline(), None);
+        m.handle(300, md(Shift, Left));
+        assert_eq!(m.next_deadline(), Some(450));
+        assert_eq!(m.tick(450), vec![ChordStarted(Mode::Convert)]);
+        assert_eq!(m.next_deadline(), None);
+        // Unmapped modifiers never need a tick.
+        m.handle(500, md(Meta, Left));
+        assert_eq!(m.next_deadline(), None);
     }
 
     #[test]

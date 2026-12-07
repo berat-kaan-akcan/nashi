@@ -566,6 +566,48 @@ Page {
                 Hint {
                     text: qsTr("Each wheel has its own key; picking a key that is in use swaps the two.")
                 }
+                Switch {
+                    objectName: "ignoreShortcutsSwitch"
+                    text: qsTr("No wheel when the key is part of a shortcut (Alt+Tab, Ctrl+C…)")
+                    checked: page.inputd.ignoreShortcuts
+                    onToggled: page.inputd.setIgnoreShortcuts(checked)
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Text {
+                        text: qsTr("Wheel delay")
+                        font.pixelSize: Theme.sizeBody
+                        color: Theme.text
+                    }
+                    Slider {
+                        id: delaySlider
+                        objectName: "chordDelaySlider"
+                        Layout.fillWidth: true
+                        from: 0
+                        to: 500
+                        stepSize: 25
+                        snapMode: Slider.SnapAlways
+                        value: page.inputd.chordDelayMs
+                        Accessible.name: qsTr("Wheel delay")
+                        function save() {
+                            if (Math.round(value) !== page.inputd.chordDelayMs)
+                                page.inputd.setChordDelayMs(Math.round(value))
+                        }
+                        onPressedChanged: if (!pressed) save()
+                        onMoved: if (!pressed) save()
+                    }
+                    Text {
+                        Layout.preferredWidth: 60
+                        horizontalAlignment: Text.AlignRight
+                        text: qsTr("%1 ms").arg(Math.round(delaySlider.value))
+                        font.pixelSize: Theme.sizeBody
+                        color: Theme.secondaryText
+                    }
+                }
+                Hint {
+                    text: qsTr("The wheel opens once the key has been held this long, so a quick Alt+Tab while dragging goes to the other window instead. With the wheel open, scroll the mouse wheel or hold the files over an arrow to switch between Convert, Tools and Actions.")
+                }
                 Hint {
                     visible: page.inputd.convertKey === "meta" || page.inputd.toolsKey === "meta" || page.inputd.actionsKey === "meta"
                     text: qsTr("KDE Plasma also uses Meta + drag to move windows; Nashi only sees the drag if the window manager lets it through.")

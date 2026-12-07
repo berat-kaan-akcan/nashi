@@ -27,6 +27,8 @@ struct RawConfig {
     enabled: Option<bool>,
     drag_hold_ms: Option<u64>,
     drag_move_px: Option<f64>,
+    chord_delay_ms: Option<u64>,
+    ignore_shortcuts: Option<bool>,
     chords: Option<RawChords>,
 }
 
@@ -68,6 +70,15 @@ pub fn parse(text: &str) -> Result<Config, String> {
             return Err(format!("drag_move_px = {px} is out of range (0..=10000)"));
         }
         cfg.settings.drag_move_px = px;
+    }
+    if let Some(ms) = raw.chord_delay_ms {
+        if ms > 2_000 {
+            return Err(format!("chord_delay_ms = {ms} is out of range (0..=2000)"));
+        }
+        cfg.settings.chord_delay_ms = ms;
+    }
+    if let Some(b) = raw.ignore_shortcuts {
+        cfg.settings.ignore_shortcuts = b;
     }
     if let Some(ch) = raw.chords {
         let conv = |name: &str, v: Option<String>, slot: &mut Option<Mode>| {
@@ -132,6 +143,8 @@ mod tests {
 enabled = true
 drag_hold_ms = 120
 drag_move_px = 8
+chord_delay_ms = 150
+ignore_shortcuts = true
 [chords]
 shift = "convert"
 ctrl  = "tools"
@@ -154,6 +167,9 @@ meta  = "none"
         assert_eq!(c.settings.ctrl, Some(Mode::Tools));
         assert_eq!(c.settings.alt, None);
         assert_eq!(c.settings.meta, None);
+        let c = parse("chord_delay_ms = 0\nignore_shortcuts = false\n").unwrap();
+        assert_eq!(c.settings.chord_delay_ms, 0);
+        assert!(!c.settings.ignore_shortcuts);
     }
 
     #[test]
@@ -170,6 +186,8 @@ meta  = "none"
             "enabled = 3",
             "drag_hold_ms = -1",
             "drag_move_px = -2.0",
+            "chord_delay_ms = 5000",
+            "ignore_shortcuts = 1",
             "[chords]\nshift = \"explode\"",
             "unknown_key = 1",
             "not toml at all [",

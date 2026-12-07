@@ -20,6 +20,10 @@ class WheelQuery;
 //      └──── cancel / choose ─ Pick (click a slice, Esc cancels) ◀────┘ (if wheel not ready yet)
 //
 // DragEnded without a drop hides the overlay after a short grace period.
+// ChordCancelled (the modifier was part of a shortcut such as Alt+Tab) hides
+// an undropped overlay at once. The mode can be switched while the wheel is
+// up: mouse wheel (WheelScrolled from the daemon during a drag, a
+// WheelHandler in Pick), the arrows beside the wheel, or Tab in Pick.
 class OverlayController : public QObject
 {
     Q_OBJECT
@@ -60,6 +64,8 @@ public:
     Q_INVOKABLE void choose(int index);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void setMode(const QString &mode);
+    // Next (step > 0) or previous mode in convert → tools → actions, wrapping.
+    Q_INVOKABLE void cycleMode(int step);
 
     // Direct "show the wheel for these files" (D-Bus ShowWheel, clipboard).
     void showForFiles(const QStringList &files, const QString &mode, QObject *window, const QPointF &anchor);
@@ -69,6 +75,10 @@ public:
 public Q_SLOTS:
     void onChordStarted(const QString &mode);
     void onChordReleased();
+    void onChordCancelled();
+    // Mouse wheel notches during a drag (positive = away from the user):
+    // scrolling down goes to the next mode.
+    void onWheelScrolled(int steps);
     void onDragEnded();
     void onDaemonLost();
 

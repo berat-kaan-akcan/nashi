@@ -6,7 +6,7 @@
 
 <p align="center"><img src="docs/assets/screenshots/wheels.png" alt="Dönüştür ve Araçlar çarkları, bulanık ana pencerenin üzerinde" width="100%"></p>
 
-Dosyayı sürüklerken **Shift**, **Ctrl** veya **Alt**'a bas; imlecin altında bir çark açılır. Dosyayı bir dilime bırakınca dönüştürülür ya da düzenlenir. Sonuç, kaynak dosyanın yanına yeni bir dosya olarak yazılır. Kaynak dosyaya hiç dokunulmaz.
+Dosyayı sürüklerken **Shift**, **Ctrl** veya **Alt**'a bas; imlecin altında bir çark açılır. Dosyayı bir dilime bırakınca dönüştürülür ya da düzenlenir. Sonuç, kaynak dosyanın yanına yeni bir dosya olarak yazılır. Kaynak dosyaya hiç dokunulmaz. Çark açıkken fare tekerleğiyle ya da çarkın yanındaki oklarla Dönüştür, Araçlar ve Eylemler arasında geçebilirsin.
 
 Orkun Işıtmak'ın macOS ve Windows için yazdığı açık kaynaklı [Nashi](https://github.com/orkunisitmak/nashi-app) uygulamasının bağımsız Linux sürümüdür. KDE Plasma 6 (Wayland) ve CachyOS için yazıldı; diğer masaüstleri henüz denenmedi.
 
@@ -146,6 +146,8 @@ nashi-cli deps                 # hangi araçlar kurulu
 enabled = true
 drag_hold_ms = 120     # sürükleme sayılmadan önce bekleme
 drag_move_px = 8       # sürükleme sayılması için en az hareket
+chord_delay_ms = 150   # çark açılmadan önce tuşun basılı kalma süresi
+ignore_shortcuts = true # sürüklerken Alt+Tab, Ctrl+C… çark açmaz
 [chords]
 shift = "convert"      # convert | tools | actions | none
 ctrl  = "tools"

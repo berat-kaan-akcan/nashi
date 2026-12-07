@@ -2893,6 +2893,22 @@
         <translation>Chaque roue a sa propre touche&#xa0;; choisir une touche déjà utilisée échange les deux.</translation>
     </message>
     <message>
+        <source>No wheel when the key is part of a shortcut (Alt+Tab, Ctrl+C…)</source>
+        <translation>Pas de roue quand la touche fait partie d’un raccourci (Alt+Tab, Ctrl+C…)</translation>
+    </message>
+    <message>
+        <source>Wheel delay</source>
+        <translation>Délai de la roue</translation>
+    </message>
+    <message>
+        <source>%1 ms</source>
+        <translation>%1 ms</translation>
+    </message>
+    <message>
+        <source>The wheel opens once the key has been held this long, so a quick Alt+Tab while dragging goes to the other window instead. With the wheel open, scroll the mouse wheel or hold the files over an arrow to switch between Convert, Tools and Actions.</source>
+        <translation>La roue s’ouvre une fois la touche maintenue aussi longtemps : un Alt+Tab rapide pendant un glisser passe donc à l’autre fenêtre. Roue ouverte, faites tourner la molette ou maintenez les fichiers sur une flèche pour passer de Convertir à Outils et Actions.</translation>
+    </message>
+    <message>
         <source>KDE Plasma also uses Meta + drag to move windows; Nashi only sees the drag if the window manager lets it through.</source>
         <translation>KDE Plasma utilise aussi Meta + glisser pour déplacer les fenêtres&#xa0;; Nashi ne voit le glissement que si le gestionnaire de fenêtres le laisse passer.</translation>
     </message>
@@ -3499,6 +3515,26 @@ Créez quelque chose de bien.</translation>
     <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Wheel: %1</source>
+        <translation>Roue : %1</translation>
+    </message>
+    <message>
+        <source>Previous wheel</source>
+        <translation>Roue précédente</translation>
+    </message>
+    <message>
+        <source>Previous wheel (scroll up)</source>
+        <translation>Roue précédente (molette vers le haut)</translation>
+    </message>
+    <message>
+        <source>Next wheel</source>
+        <translation>Roue suivante</translation>
+    </message>
+    <message>
+        <source>Next wheel (scroll down)</source>
+        <translation>Roue suivante (molette vers le bas)</translation>
     </message>
     <message>
         <source>Could not read the file types: %1</source>

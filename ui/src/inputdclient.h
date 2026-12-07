@@ -24,6 +24,18 @@ struct InputdConfig
     static QString rewriteChords(const QString &text, const QMap<QString, QString> &chords);
     // Reads, rewrites and atomically replaces `path` (temp file + rename).
     static bool writeChords(const QString &path, const QMap<QString, QString> &chords, QString *error = nullptr);
+
+    // Raw value (comment stripped) of a top-level `key = value` line; empty
+    // when the key is not set before the first section.
+    static QString topLevelValue(const QString &text, const QString &key);
+    // `text` with the top-level `key` set to `rawValue` (a TOML literal): the
+    // existing line is replaced, or a new one goes before the first section.
+    static QString rewriteTopLevel(const QString &text, const QString &key, const QString &rawValue);
+    static bool writeTopLevel(const QString &path, const QString &key, const QString &rawValue, QString *error = nullptr);
+
+    // Daemon defaults (docs/DBUS.md).
+    static constexpr int kDefaultChordDelayMs = 150;
+    static constexpr int kMaxChordDelayMs = 2000;
 };
 
 // Client of nashi-inputd (docs/DBUS.md). Survives the daemon being absent,
@@ -45,6 +57,10 @@ class InputdClient : public QObject
     Q_PROPERTY(QString convertKey READ convertKey NOTIFY chordsChanged)
     Q_PROPERTY(QString toolsKey READ toolsKey NOTIFY chordsChanged)
     Q_PROPERTY(QString actionsKey READ actionsKey NOTIFY chordsChanged)
+    // A modifier used in a shortcut (Alt+Tab, Ctrl+C…) opens no wheel.
+    Q_PROPERTY(bool ignoreShortcuts READ ignoreShortcuts NOTIFY chordsChanged)
+    // How long a modifier must be held before the wheel opens.
+    Q_PROPERTY(int chordDelayMs READ chordDelayMs NOTIFY chordsChanged)
     // Last error from writing the config or from Reload(); empty when fine.
     Q_PROPERTY(QString configError READ configError NOTIFY configErrorChanged)
 
@@ -65,6 +81,8 @@ public:
     QString convertKey() const { return keyFor(QStringLiteral("convert")); }
     QString toolsKey() const { return keyFor(QStringLiteral("tools")); }
     QString actionsKey() const { return keyFor(QStringLiteral("actions")); }
+    bool ignoreShortcuts() const { return m_ignoreShortcuts; }
+    int chordDelayMs() const { return m_chordDelayMs; }
     QString configError() const { return m_configError; }
     QString configPath() const { return m_configPath; }
 
@@ -74,6 +92,9 @@ public:
     // the fourth one becomes unmapped) to inputd.toml and asks a running
     // daemon to Reload(). Returns false on invalid input or a write error.
     Q_INVOKABLE bool setChords(const QString &convertKey, const QString &toolsKey, const QString &actionsKey);
+    // Write one setting to inputd.toml and Reload() the daemon.
+    Q_INVOKABLE bool setIgnoreShortcuts(bool on);
+    Q_INVOKABLE bool setChordDelayMs(int ms);
     // Re-reads the chords from inputd.toml.
     Q_INVOKABLE void reloadChords();
     // Calls Reload() on the daemon (no-op when it is not running).
@@ -86,6 +107,8 @@ Q_SIGNALS:
     void dragStarted();
     void chordStarted(const QString &mode);
     void chordReleased();
+    void chordCancelled();
+    void wheelScrolled(int steps);
     void dragEnded();
     void daemonLost();
     void chordsChanged();
@@ -95,6 +118,8 @@ private Q_SLOTS:
     void onDragStarted();
     void onChordStarted(const QString &mode);
     void onChordReleased();
+    void onChordCancelled();
+    void onWheelScrolled(int steps);
     void onDragEnded();
     void onPropertiesChanged(const QString &iface, const QVariantMap &changed, const QStringList &invalidated);
 
@@ -104,6 +129,7 @@ private:
     void connectBus();
     QString keyFor(const QString &mode) const;
     void setConfigError(const QString &error);
+    bool writeSetting(const QString &key, const QString &rawValue);
 
     QDBusServiceWatcher *m_watcher = nullptr;
     bool m_available = false;
@@ -113,5 +139,7 @@ private:
     QString m_mode;
     QString m_configPath;
     QMap<QString, QString> m_chords;
+    bool m_ignoreShortcuts = true;
+    int m_chordDelayMs = InputdConfig::kDefaultChordDelayMs;
     QString m_configError;
 };

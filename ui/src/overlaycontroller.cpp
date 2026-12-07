@@ -42,6 +42,30 @@ void OverlayController::onChordReleased()
     // Keep the overlay: the user may still drop on the wheel.
 }
 
+void OverlayController::onChordCancelled()
+{
+    if ((m_stage == Target || m_stage == Live) && !m_dropped) {
+        qCDebug(lcOverlay) << "chord used for a shortcut; hiding";
+        reset();
+    }
+}
+
+void OverlayController::onWheelScrolled(int steps)
+{
+    if ((m_stage == Target || m_stage == Live) && steps != 0)
+        cycleMode(steps > 0 ? -1 : 1);
+}
+
+void OverlayController::cycleMode(int step)
+{
+    if (m_stage == Hidden || step == 0)
+        return;
+    static const QStringList order{QStringLiteral("convert"), QStringLiteral("tools"), QStringLiteral("actions")};
+    const int n = int(order.size());
+    const int i = int(order.indexOf(m_mode));
+    setMode(order.at((((i < 0 ? 0 : i) + (step > 0 ? 1 : -1)) % n + n) % n));
+}
+
 void OverlayController::onDragEnded()
 {
     if (m_stage == Hidden || m_stage == Pick || m_dropped)

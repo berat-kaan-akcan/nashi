@@ -159,6 +159,43 @@ private Q_SLOTS:
         QCOMPARE(ctl->selection()->model()->rowCount(), 5);
     }
 
+    void shortcutCancelHidesUndropped()
+    {
+        ctl->onChordStarted(QStringLiteral("actions"));
+        ctl->onChordReleased();
+        QVERIFY(ctl->active());
+        ctl->onChordCancelled();
+        QVERIFY(!ctl->active());
+        // A new chord in the same drag shows it again.
+        ctl->onChordStarted(QStringLiteral("convert"));
+        QCOMPARE(ctl->stage(), OverlayController::Target);
+        // After a drop the cancel no longer applies.
+        ctl->dropped(&windowA, urls({QStringLiteral("/tmp/p.png")}), QPointF(1, 1), -3);
+        ctl->onChordCancelled();
+        QCOMPARE(ctl->stage(), OverlayController::Pick);
+    }
+
+    void wheelScrollCyclesModes()
+    {
+        ctl->onWheelScrolled(-1); // hidden: ignored
+        QCOMPARE(ctl->mode(), QStringLiteral("convert"));
+        ctl->onChordStarted(QStringLiteral("convert"));
+        ctl->onWheelScrolled(-1); // down = next
+        QCOMPARE(ctl->mode(), QStringLiteral("tools"));
+        ctl->onWheelScrolled(-3);
+        QCOMPARE(ctl->mode(), QStringLiteral("actions"));
+        ctl->onWheelScrolled(1); // up = previous
+        QCOMPARE(ctl->mode(), QStringLiteral("tools"));
+        ctl->cycleMode(1);
+        ctl->cycleMode(1); // wraps
+        QCOMPARE(ctl->mode(), QStringLiteral("convert"));
+        ctl->cycleMode(-1);
+        QCOMPARE(ctl->mode(), QStringLiteral("actions"));
+        // The daemon's next chord still wins.
+        ctl->onChordStarted(QStringLiteral("tools"));
+        QCOMPARE(ctl->mode(), QStringLiteral("tools"));
+    }
+
     void hostFollowsScreens()
     {
         ctl->onChordStarted(QStringLiteral("convert"));

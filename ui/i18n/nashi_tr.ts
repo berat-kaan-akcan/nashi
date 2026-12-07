@@ -2882,6 +2882,22 @@
         <translation>Her çarkın kendi tuşu vardır; kullanımda olan bir tuşu seçerseniz ikisi yer değiştirir.</translation>
     </message>
     <message>
+        <source>No wheel when the key is part of a shortcut (Alt+Tab, Ctrl+C…)</source>
+        <translation>Tuş bir kısayolun parçasıysa çarkı açma (Alt+Tab, Ctrl+C…)</translation>
+    </message>
+    <message>
+        <source>Wheel delay</source>
+        <translation>Çark gecikmesi</translation>
+    </message>
+    <message>
+        <source>%1 ms</source>
+        <translation>%1 ms</translation>
+    </message>
+    <message>
+        <source>The wheel opens once the key has been held this long, so a quick Alt+Tab while dragging goes to the other window instead. With the wheel open, scroll the mouse wheel or hold the files over an arrow to switch between Convert, Tools and Actions.</source>
+        <translation>Çark, tuş bu kadar süre basılı tutulunca açılır; böylece sürüklerken hızlı bir Alt+Tab çarkı açmadan diğer pencereye geçer. Çark açıkken fare tekerleğini çevirerek ya da dosyaları bir okun üzerinde tutarak Dönüştür, Araçlar ve Eylemler arasında geçiş yapabilirsiniz.</translation>
+    </message>
+    <message>
         <source>KDE Plasma also uses Meta + drag to move windows; Nashi only sees the drag if the window manager lets it through.</source>
         <translation>KDE Plasma da pencereleri taşımak için Meta + sürüklemeyi kullanır; Nashi sürüklemeyi yalnızca pencere yöneticisi geçirirse görür.</translation>
     </message>
@@ -3486,6 +3502,26 @@ Güzel bir şeyler yapın.</translation>
     <message>
         <source>Cancel</source>
         <translation>İptal</translation>
+    </message>
+    <message>
+        <source>Wheel: %1</source>
+        <translation>Çark: %1</translation>
+    </message>
+    <message>
+        <source>Previous wheel</source>
+        <translation>Önceki çark</translation>
+    </message>
+    <message>
+        <source>Previous wheel (scroll up)</source>
+        <translation>Önceki çark (tekerleği yukarı çevirin)</translation>
+    </message>
+    <message>
+        <source>Next wheel</source>
+        <translation>Sonraki çark</translation>
+    </message>
+    <message>
+        <source>Next wheel (scroll down)</source>
+        <translation>Sonraki çark (tekerleği aşağı çevirin)</translation>
     </message>
     <message>
         <source>Could not read the file types: %1</source>

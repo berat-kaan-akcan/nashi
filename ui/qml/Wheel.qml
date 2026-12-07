@@ -6,6 +6,9 @@ import NashiApp
 
 // The pie menu. Geometry comes from WheelGeometry so drawing and hit-testing
 // agree: slice 0 is centred at 12 o'clock, slices go clockwise.
+// Beside the disc: arrows that switch to the previous/next wheel (convert,
+// tools, actions). While dragging they cannot be clicked, so holding the
+// dragged files over one switches after a short dwell and keeps switching.
 Item {
     id: pie
 
@@ -59,6 +62,49 @@ Item {
 
     signal sliceClicked(int index)
     signal cancelClicked()
+    signal modeStepRequested(int step)
+
+    readonly property var modes: ["convert", "tools", "actions"]
+    readonly property bool dragStage: stage === OverlayController.Target || stage === OverlayController.Live
+    readonly property real arrowSize: Math.round(WheelGeometry.scaled(34, wheelScale))
+    readonly property real arrowGap: Math.round(WheelGeometry.scaled(12, wheelScale))
+    // -1 / 1 while a drag hovers the previous / next arrow, else 0.
+    property int arrowHover: 0
+
+    onModeChanged: {
+        hoveredIndex = -1
+        overCenter = false
+    }
+    onArrowHoverChanged: {
+        if (arrowHover !== 0)
+            dwell.start()
+        else
+            dwell.stop()
+        dwell.interval = 450
+    }
+
+    Timer {
+        id: dwell
+        interval: 450
+        repeat: true
+        onTriggered: {
+            if (!pie.dragStage || pie.arrowHover === 0) {
+                stop()
+                return
+            }
+            pie.modeStepRequested(pie.arrowHover)
+            interval = 800
+        }
+    }
+
+    function arrowAt(x, y) {
+        const inside = (b) => b.visible && x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height
+        if (inside(prevArrow))
+            return -1
+        if (inside(nextArrow))
+            return 1
+        return 0
+    }
 
     anchors.fill: parent
 
@@ -83,6 +129,7 @@ Item {
         const s = sliceAt(x, y)
         overCenter = s === -1
         hoveredIndex = showItems ? s : -1
+        arrowHover = dragStage ? arrowAt(x, y) : 0
     }
 
     // Keyboard: move the highlight by `step` over the slices that can run.
@@ -195,6 +242,68 @@ Item {
                                                                                  : pie.modeTitle(pie.mode)
             }
         }
+    }
+
+    // Which wheel is showing; the arrows beside the disc switch it.
+    Row {
+        id: modeRow
+        x: pie.centerX - width / 2
+        y: Math.max(4, disc.y - height - 10)
+        spacing: 4
+        visible: pie.visible
+        Accessible.role: Accessible.StaticText
+        Accessible.name: qsTr("Wheel: %1").arg(pie.modeTitle(pie.mode))
+        Repeater {
+            model: pie.modes
+            delegate: Pill {
+                required property string modelData
+                readonly property bool current: modelData === pie.mode
+                text: pie.modeTitle(modelData)
+                tint: current ? Theme.forest : Theme.secondaryText
+                opacity: current ? 1 : 0.7
+                color: current ? Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.96)
+                               : Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.8)
+                border.color: current ? Theme.gold : Theme.border
+                border.width: current ? 1.5 : 1
+            }
+        }
+    }
+
+    NButton {
+        id: prevArrow
+        objectName: "wheelPrevMode"
+        visible: pie.visible
+        x: disc.x - pie.arrowGap - width
+        y: pie.centerY - height / 2
+        width: pie.arrowSize
+        height: pie.arrowSize
+        leftPadding: 0
+        rightPadding: 0
+        compact: true
+        iconName: "go-previous"
+        selected: pie.arrowHover === -1
+        Accessible.name: qsTr("Previous wheel")
+        ToolTip.visible: hovered
+        ToolTip.text: qsTr("Previous wheel (scroll up)")
+        onClicked: pie.modeStepRequested(-1)
+    }
+    NButton {
+        id: nextArrow
+        objectName: "wheelNextMode"
+        visible: pie.visible
+        x: disc.x + disc.width + pie.arrowGap
+        y: pie.centerY - height / 2
+        width: pie.arrowSize
+        height: pie.arrowSize
+        leftPadding: 0
+        rightPadding: 0
+        compact: true
+        iconName: "go-next"
+        selected: pie.arrowHover === 1
+        Accessible.name: qsTr("Next wheel")
+        ToolTip.visible: hovered
+        ToolTip.text: qsTr("Next wheel (scroll down)")
+        onClicked: pie.modeStepRequested(1)
     }
 
     // Caption under the wheel: file summary, hovered item, errors.

@@ -13,6 +13,8 @@
 | `DragStarted` | — | Primary button held ≥ `drag_hold_ms` (default 120) **and** pointer moved ≥ `drag_move_px` (default 8, summed relative/abs motion) |
 | `ChordStarted` | `s mode` (`convert`/`tools`/`actions`) | During a drag, a mapped modifier goes down (or is already held when the drag starts). Re-emitted with a new mode if the modifier changes |
 | `ChordReleased` | — | The modifier is released while still dragging (UI keeps the overlay; user may still drop) |
+| `ChordCancelled` | — | A key other than the modifiers went down while a modifier was held, after a wheel was shown in this drag: the modifier was part of a shortcut such as Alt+Tab. The UI hides an undropped overlay at once. Only with `ignore_shortcuts` |
+| `WheelScrolled` | `i steps` | Mouse wheel notches (`REL_WHEEL`, positive = away from the user) during a drag in which a wheel was shown and not cancelled. The UI switches wheels: scrolling down → next mode (convert → tools → actions, wrapping) |
 | `DragEnded` | — | Primary button released (any device) |
 
 ### Methods / properties
@@ -30,6 +32,8 @@
 enabled = true
 drag_hold_ms = 120
 drag_move_px = 8
+chord_delay_ms = 150
+ignore_shortcuts = true
 [chords]
 shift = "convert"
 ctrl  = "tools"
@@ -37,12 +41,14 @@ alt   = "actions"
 meta  = "none"
 ```
 
-`[chords]` keys: `shift`, `ctrl`, `alt`, `meta` (Super/Windows key); values `"convert"`, `"tools"`, `"actions"` or `"none"`/`""` (unmapped). Keys left out keep the defaults above (`meta` is unmapped by default because KWin uses Meta+drag to move windows). Unknown keys make the file invalid. The Nashi app's Settings page rewrites this file (it keeps `enabled`, `drag_hold_ms`, `drag_move_px` and any comments it does not understand, writes all four chord keys, renames a temp file into place) and then calls `Reload()`.
+`[chords]` keys: `shift`, `ctrl`, `alt`, `meta` (Super/Windows key); values `"convert"`, `"tools"`, `"actions"` or `"none"`/`""` (unmapped). Keys left out keep the defaults above (`meta` is unmapped by default because KWin uses Meta+drag to move windows). `chord_delay_ms` (0..=2000): a modifier opens a wheel only after it has been held this long (a modifier already held that long when the drag starts counts at once), so a quick Alt+Tab never flashes the wheel. `ignore_shortcuts`: when any other key goes down, every modifier held at that moment counts as part of a shortcut and opens no wheel until it is released and pressed again (see `ChordCancelled`). The daemon only learns *that* some key went down, never which one; it is not stored or logged. Unknown keys make the file invalid. The Nashi app's Settings page rewrites this file (it keeps `enabled`, `drag_hold_ms`, `drag_move_px` and any comments it does not understand, writes all four chord keys, `chord_delay_ms` and `ignore_shortcuts`, renames a temp file into place) and then calls `Reload()`.
 
 ### Semantics (clients must handle)
 
 - Several modifiers held: the most recently pressed one wins; releasing it falls back to the newest one still held. `ChordStarted` is re-emitted only when the mode changes, so it can arrive several times per drag.
 - A drag may start without a chord; a chord may come and go during a drag.
+- After `ChordCancelled` a new `ChordStarted` in the same drag shows the wheel again.
+- `WheelScrolled` arrives only while a wheel is shown; clients may also switch modes themselves (arrows, keys) and must accept a later `ChordStarted` overriding that choice.
 - `DragEnded` is emitted only after `DragStarted`, may arrive without a preceding `ChordReleased`, and is also emitted when the daemon is disabled or stopped mid-drag. Treat it as "hide the overlay unless a drop arrives".
 - A press that never reaches the hold/move thresholds emits nothing.
 - `GetState()` returns `(false, "")` when idle.

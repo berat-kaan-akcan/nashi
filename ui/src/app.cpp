@@ -127,6 +127,8 @@ App::App(const Options &options, QObject *parent)
 
     connect(m_inputd, &InputdClient::chordStarted, m_overlay, &OverlayController::onChordStarted);
     connect(m_inputd, &InputdClient::chordReleased, m_overlay, &OverlayController::onChordReleased);
+    connect(m_inputd, &InputdClient::chordCancelled, m_overlay, &OverlayController::onChordCancelled);
+    connect(m_inputd, &InputdClient::wheelScrolled, m_overlay, &OverlayController::onWheelScrolled);
     connect(m_inputd, &InputdClient::dragEnded, m_overlay, &OverlayController::onDragEnded);
     connect(m_inputd, &InputdClient::daemonLost, m_overlay, &OverlayController::onDaemonLost);
     // Chords switched off mid-drag: drop a pending (undropped) overlay too.

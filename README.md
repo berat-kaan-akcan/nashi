@@ -6,7 +6,7 @@
 
 <p align="center"><img src="docs/assets/screenshots/wheels.png" alt="The Convert and Tools wheels over a blurred Nashi home window" width="100%"></p>
 
-Drag a file, press **Shift**, **Ctrl** or **Alt**, and a wheel opens under your cursor. Drop the file on a slice to convert or edit it. The result is written next to the original as a new file, and the original is never touched.
+Drag a file, press **Shift**, **Ctrl** or **Alt**, and a wheel opens under your cursor. Drop the file on a slice to convert or edit it. The result is written next to the original as a new file, and the original is never touched. With the wheel open, the mouse wheel or the arrows beside it switch between Convert, Tools and Actions.
 
 Nashi for Linux is an independent port of [Nashi](https://github.com/orkunisitmak/nashi-app), the open-source macOS and Windows app by Orkun Işıtmak. It is built for KDE Plasma 6 on Wayland and CachyOS. Other desktops are untested.
 
@@ -146,6 +146,8 @@ nashi-cli deps                 # which tools are installed
 enabled = true
 drag_hold_ms = 120     # wait before a press counts as a drag
 drag_move_px = 8       # minimum movement to count as a drag
+chord_delay_ms = 150   # hold the key this long before the wheel opens
+ignore_shortcuts = true # Alt+Tab, Ctrl+C… while dragging open no wheel
 [chords]
 shift = "convert"      # convert | tools | actions | none
 ctrl  = "tools"

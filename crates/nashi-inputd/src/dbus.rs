@@ -30,6 +30,8 @@ fn log_output(o: Output) {
         Output::DragStarted => log::debug!("drag started"),
         Output::ChordStarted(m) => log::debug!("chord started: {}", m.as_str()),
         Output::ChordReleased => log::debug!("chord released"),
+        Output::ChordCancelled => log::debug!("chord cancelled (modifier used for a shortcut)"),
+        Output::WheelScrolled(_) => log::trace!("wheel scrolled"),
         Output::DragEnded => log::debug!("drag ended"),
     }
 }
@@ -166,6 +168,12 @@ impl InputIface {
     pub async fn chord_released(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 
     #[zbus(signal)]
+    pub async fn chord_cancelled(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    pub async fn wheel_scrolled(emitter: &SignalEmitter<'_>, steps: i32) -> zbus::Result<()>;
+
+    #[zbus(signal)]
     pub async fn drag_ended(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
@@ -174,6 +182,8 @@ pub async fn emit(emitter: &SignalEmitter<'_>, o: Output) -> zbus::Result<()> {
         Output::DragStarted => InputIface::drag_started(emitter).await,
         Output::ChordStarted(m) => InputIface::chord_started(emitter, m.as_str()).await,
         Output::ChordReleased => InputIface::chord_released(emitter).await,
+        Output::ChordCancelled => InputIface::chord_cancelled(emitter).await,
+        Output::WheelScrolled(n) => InputIface::wheel_scrolled(emitter, n).await,
         Output::DragEnded => InputIface::drag_ended(emitter).await,
     }
 }
