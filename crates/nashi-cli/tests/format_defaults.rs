@@ -171,7 +171,7 @@ fn gif_compression_presets_differ_and_the_smallest_is_smaller() {
             "-f",
             "lavfi",
             "-i",
-            "gradients=s=160x90:r=12:d=1:speed=0.05,drawbox=x='t*60':y=20:w=30:h=30:color=red:t=fill",
+            "gradients=s=160x90:r=12:d=1:speed=0.05[g];color=red:s=30x30:r=12:d=1[box];[g][box]overlay=x='t*60':y=20",
             "-pix_fmt",
             "yuv420p",
             s(&v),

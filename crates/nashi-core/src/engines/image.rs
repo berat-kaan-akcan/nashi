@@ -953,9 +953,11 @@ pub fn remove_metadata(ctx: &Ctx, input: &Input) -> JobResult<Produced> {
 }
 
 /// Evaluated per image by ImageMagick: its own DPI when it gives a sane page, else 72.
+/// Without divisions: ImageMagick evaluates every part of an `&&`, and a missing
+/// resolution (0) would then stop the whole job with "divide by zero".
 const PDF_PAGE_DENSITY: &str = "%[fx:resolution.x>0&&resolution.x==resolution.y\
-&&w*72/resolution.x>=3&&w*72/resolution.x<=14400\
-&&h*72/resolution.y>=3&&h*72/resolution.y<=14400?resolution.x:72]";
+&&w*72>=3*resolution.x&&w*72<=14400*resolution.x\
+&&h*72>=3*resolution.y&&h*72<=14400*resolution.y?resolution.x:72]";
 
 /// All images into one PDF (`images.pdf`).
 pub fn create_pdf(ctx: &Ctx, inputs: &[Input], out_dir: &Path) -> JobResult<PathBuf> {
