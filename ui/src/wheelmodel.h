@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QHash>
 #include <QJsonObject>
 #include <QList>
 #include <QStringList>
@@ -29,6 +30,8 @@ class WheelModel : public QAbstractListModel
     Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
     Q_PROPERTY(bool hasData READ hasData NOTIFY countChanged)
+    // The wheel is empty only because the user hid everything it would show.
+    Q_PROPERTY(bool allHidden READ allHidden NOTIFY countChanged)
 
 public:
     enum Roles { IdRole = Qt::UserRole + 1, KindRole, TitleRole, IconRole, AvailableRole, MissingRole, NeedsOptionsRole };
@@ -54,6 +57,9 @@ public:
     QString language() const { return m_language; }
     void setLanguage(const QString &language);
     bool hasData() const { return m_hasData; }
+    bool allHidden() const { return m_allHidden; }
+    // Ids to leave out, by mode.
+    void setHidden(const QHash<QString, QStringList> &hidden);
 
     void setWheel(const QJsonObject &wheel);
     void clear();
@@ -68,9 +74,12 @@ Q_SIGNALS:
 
 private:
     void rebuild();
+    QList<WheelItem> visibleItems(const QString &mode, bool *allHidden = nullptr) const;
 
     QJsonObject m_wheel;
     bool m_hasData = false;
+    bool m_allHidden = false;
+    QHash<QString, QStringList> m_hidden;
     QString m_mode = QStringLiteral("convert");
     QString m_language = QStringLiteral("en");
     QList<WheelItem> m_items;

@@ -2,6 +2,7 @@
 
 #include "autostart.h"
 #include "wheelgeometry.h"
+#include "wheelmodel.h"
 
 #include <QLoggingCategory>
 #include <QUrl>
@@ -402,4 +403,31 @@ void Settings::setShowShelfOnStartup(bool on)
         return;
     m_store.setValue(QStringLiteral("shelf/showOnStartup"), on);
     Q_EMIT showShelfOnStartupChanged();
+}
+
+QStringList Settings::hiddenWheelItems(const QString &mode) const
+{
+    return m_store.value(QStringLiteral("wheel/hidden/") + WheelModel::normalizeMode(mode)).toStringList();
+}
+
+void Settings::setWheelItemHidden(const QString &mode, const QString &id, bool hidden)
+{
+    QStringList ids = hiddenWheelItems(mode);
+    if (id.isEmpty() || ids.contains(id) == hidden)
+        return;
+    if (hidden)
+        ids.append(id);
+    else
+        ids.removeAll(id);
+    ids.sort();
+    m_store.setValue(QStringLiteral("wheel/hidden/") + WheelModel::normalizeMode(mode), ids);
+    Q_EMIT hiddenWheelItemsChanged();
+}
+
+void Settings::showAllWheelItems(const QString &mode)
+{
+    if (hiddenWheelItems(mode).isEmpty())
+        return;
+    m_store.remove(QStringLiteral("wheel/hidden/") + WheelModel::normalizeMode(mode));
+    Q_EMIT hiddenWheelItemsChanged();
 }

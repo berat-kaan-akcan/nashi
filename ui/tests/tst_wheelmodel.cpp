@@ -1,4 +1,5 @@
 #include "selection.h"
+#include "wheelchoices.h"
 #include "wheelmodel.h"
 #include "wheelquery.h"
 
@@ -74,6 +75,66 @@ private Q_SLOTS:
         QVERIFY(WheelModel::hasOptionsForm(QStringLiteral("trimVideo")));
         QVERIFY(WheelModel::hasOptionsForm(QStringLiteral("annotateImage")));
         QVERIFY(!WheelModel::hasOptionsForm(QStringLiteral("trim")));
+    }
+
+    void hiddenItemsLeaveTheWheel()
+    {
+        WheelModel model;
+        model.setWheel(sampleWheel());
+        QCOMPARE(model.rowCount(), 2);
+        model.setHidden({{QStringLiteral("convert"), {QStringLiteral("mp3")}}});
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.countFor(QStringLiteral("convert")), 1);
+        QCOMPARE(model.countFor(QStringLiteral("tools")), 2);
+        QVERIFY(!model.allHidden());
+        model.setHidden({{QStringLiteral("convert"), {QStringLiteral("mp3"), QStringLiteral("webm")}}});
+        QCOMPARE(model.rowCount(), 0);
+        QVERIFY(model.allHidden());
+        model.setHidden({});
+        QCOMPARE(model.rowCount(), 2);
+        QVERIFY(!model.allHidden());
+        model.setWheel(QJsonObject());
+        QVERIFY(!model.allHidden()); // nothing to hide in the first place
+    }
+
+    void theActionsWheelIsNeverEmptied()
+    {
+        WheelModel model;
+        model.setWheel(sampleWheel());
+        model.setHidden({{QStringLiteral("actions"), {QStringLiteral("copyPath")}}});
+        QCOMPARE(model.countFor(QStringLiteral("actions")), 1);
+    }
+
+    void choicesAreGroupedByTheKindOfFile()
+    {
+        const QJsonObject catalog = QJsonDocument::fromJson(R"({
+          "formats": [
+            {"ext": "png", "category": "image", "targets": ["jpg", "pdf", "heic"], "unsupported_targets": ["heic"], "single_tools": ["compress", "removeBackground"]},
+            {"ext": "jpg", "category": "image", "targets": ["png"], "single_tools": ["compress"], "multiple_tools": ["makeGIF"]},
+            {"ext": "mp4", "category": "video", "targets": ["gif", "png"], "single_tools": ["compress"]},
+            {"ext": "gif", "category": "gif", "targets": []},
+            {"ext": "pdf", "category": "pdf", "targets": ["jpg"]}],
+          "tools": [{"id": "compress", "title": {"en": "Compress", "tr": "Sıkıştır"}},
+                    {"id": "removeBackground", "title": "Remove Background"},
+                    {"id": "makeGIF", "title": "Make GIF"},
+                    {"id": "noSuchForm", "title": "No form", "needs_editor": true}],
+          "actions": [{"id": "copy", "title": "Copy"}]
+        })").object();
+        const auto flat = [&](const char *mode, const char *language = "en") {
+            QStringList out;
+            for (const QVariant &g : WheelChoices::build(catalog, QString::fromLatin1(mode), QString::fromLatin1(language))) {
+                QStringList titles;
+                for (const QVariant &i : g.toMap().value(QStringLiteral("items")).toList())
+                    titles.append(i.toMap().value(QStringLiteral("title")).toString());
+                out.append(g.toMap().value(QStringLiteral("title")).toString() + QLatin1Char(':') + titles.join(QLatin1Char(',')));
+            }
+            return out;
+        };
+        QCOMPARE(flat("convert"), (QStringList{QStringLiteral("Images:JPG,PNG"), QStringLiteral("Documents:PDF"),
+                                               QStringLiteral("Video:GIF")}));
+        QCOMPARE(flat("tools", "tr"), (QStringList{QStringLiteral("General:Sıkıştır"),
+                                                   QStringLiteral("Images:Remove Background,Make GIF")}));
+        QCOMPARE(flat("actions"), QStringList{QStringLiteral(":Copy")});
     }
 
     void actionsAndModeNormalisation()

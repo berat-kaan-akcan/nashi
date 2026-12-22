@@ -265,6 +265,8 @@ Page {
                 }
             }
 
+            WheelItemsBox {}
+
             SectionBox {
                 title: qsTr("PDF to image")
                 RowLayout {

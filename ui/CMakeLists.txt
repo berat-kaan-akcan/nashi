@@ -59,6 +59,7 @@ target_sources(nashi_ui PRIVATE
     src/surfaces.cpp           src/surfaces.h
     src/toastcontroller.cpp    src/toastcontroller.h
     src/tray.cpp               src/tray.h
+    src/wheelchoices.cpp       src/wheelchoices.h
     src/wheelgeometry.cpp      src/wheelgeometry.h
     src/wheelmodel.cpp         src/wheelmodel.h
     src/wheelquery.cpp         src/wheelquery.h
@@ -78,6 +79,7 @@ set(NASHI_QML_FILES
     qml/ToastWindow.qml
     qml/Wheel.qml
     qml/WheelSlice.qml
+    qml/WheelItemsBox.qml
     qml/JobCard.qml
     qml/ItemGrid.qml
     qml/DropPage.qml

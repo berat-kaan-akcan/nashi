@@ -91,6 +91,11 @@ public:
     bool showShelfOnStartup() const;
     void setShowShelfOnStartup(bool on);
 
+    // Items left out of the drag wheel in `mode` (convert, tools or actions).
+    Q_INVOKABLE QStringList hiddenWheelItems(const QString &mode) const;
+    Q_INVOKABLE void setWheelItemHidden(const QString &mode, const QString &id, bool hidden);
+    Q_INVOKABLE void showAllWheelItems(const QString &mode);
+
     // Conversion defaults per output format (upstream's format preferences).
     // Kinds: quality, keepMetadata, audioKbps, videoHeight, gifFps, gifWidth, gifCompression,
     // sampleDepth, audioCompression, pdfLayout.
@@ -118,6 +123,7 @@ Q_SIGNALS:
     void showShelfOnStartupChanged();
     void formatDefaultsChanged();
     void compressDefaultsChanged();
+    void hiddenWheelItemsChanged();
 
 private:
     QSettings m_store;

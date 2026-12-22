@@ -24,6 +24,7 @@
 #include "surfaces.h"
 #include "toastcontroller.h"
 #include "tray.h"
+#include "wheelchoices.h"
 #include "wheelmodel.h"
 #include "wheelquery.h"
 
@@ -107,6 +108,7 @@ App::App(const Options &options, QObject *parent)
     , m_preview(new PreviewClient(this))
     , m_shelf(new ShelfModel(&m_settings->store(), this))
     , m_placer(new WindowPlacer(this))
+    , m_wheelChoices(new WheelChoices(this))
 {
     Q_ASSERT(!s_instance);
     s_instance = this;
@@ -116,14 +118,26 @@ App::App(const Options &options, QObject *parent)
     m_jobs->setProgram(m_cliPath);
     m_deps->setProgram(m_cliPath);
     m_preview->setProgram(m_cliPath);
+    m_wheelChoices->setProgram(m_cliPath);
 
     auto applyLanguage = [this] {
         m_language->apply(m_settings->language());
         m_overlay->selection()->model()->setLanguage(m_language->code());
         m_home->model()->setLanguage(m_language->code());
+        m_wheelChoices->setLanguage(m_language->code());
     };
     connect(m_settings, &Settings::languageChanged, this, applyLanguage);
     applyLanguage();
+
+    // Hidden items only leave the drag wheel; the Home page still offers them.
+    auto applyHidden = [this] {
+        QHash<QString, QStringList> hidden;
+        for (const QString &mode : InputdConfig::modes())
+            hidden.insert(mode, m_settings->hiddenWheelItems(mode));
+        m_overlay->selection()->model()->setHidden(hidden);
+    };
+    connect(m_settings, &Settings::hiddenWheelItemsChanged, this, applyHidden);
+    applyHidden();
 
     connect(m_inputd, &InputdClient::chordStarted, m_overlay, &OverlayController::onChordStarted);
     connect(m_inputd, &InputdClient::chordReleased, m_overlay, &OverlayController::onChordReleased);

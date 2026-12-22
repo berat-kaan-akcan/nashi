@@ -4,6 +4,7 @@
 Behaviour is selected by the arguments:
   wheel FILE... --json        canned wheel; *.bad -> exit 1; *.slow -> 1 s delay
   deps --json                 canned deps list
+  catalog --json              small catalog
   convert|tool ID FILE... --json
       ID "fail"     -> error event + done(failed=1), exit 1
       ID "slow"     -> progress forever until SIGTERM -> done(cancelled), exit 130
@@ -103,6 +104,30 @@ def deps():
         {"id": "pandoc", "available": False, "version": None, "path": None,
          "package": "pandoc-cli", "optional": True, "used_for": ["document"]},
     ]}))
+    return 0
+
+
+def catalog():
+    def fmt(ext, category, targets, single, multiple=(), unsupported=()):
+        return {"ext": ext, "category": category, "targets": list(targets), "unsupported_targets": list(unsupported),
+                "single_tools": list(single), "multiple_tools": list(multiple)}
+
+    def tool(tool_id, en, tr, needs_editor=False):
+        return {"id": tool_id, "title": {"en": en, "tr": tr}, "needs_editor": needs_editor}
+
+    print(json.dumps({
+        "formats": [
+            fmt("mp4", "video", ["mp3", "gif", "webm"], ["compress"]),
+            fmt("webm", "video", ["mp3", "mp4"], ["compress"]),
+            fmt("gif", "gif", ["mp4"], ["compress"]),
+            fmt("mp3", "audio", [], ["compress"]),
+            fmt("png", "image", ["heic"], ["compress", "removeMetadata"], unsupported=["heic"]),
+        ],
+        "tools": [tool("compress", "Compress", "Sıkıştır"), tool("trim", "Trim", "Kırp", True),
+                  tool("removeMetadata", "Remove Metadata", "Meta Veriyi Sil")],
+        "actions": [{"id": "copy", "title": {"en": "Copy", "tr": "Kopyala"}},
+                    {"id": "reveal", "title": {"en": "Show in File Manager", "tr": "Dosya Yöneticisinde Aç"}}],
+    }))
     return 0
 
 
@@ -348,6 +373,8 @@ def main(argv):
         return wheel(args[1:])
     if cmd == "deps":
         return deps()
+    if cmd == "catalog":
+        return catalog()
     if cmd == "inspect":
         return inspect_cmd(args[1:])
     if cmd == "metadata":

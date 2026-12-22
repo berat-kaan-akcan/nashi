@@ -334,6 +334,8 @@ Item {
                 return pie.hoveredItem.title
             if (!pie.showItems)
                 return pie.stage === OverlayController.Pick ? qsTr("Reading files…") : pie.dropHint(pie.mode)
+            if (pie.count === 0 && pie.selection.model.allHidden)
+                return qsTr("Everything for %1 is hidden. Change it in Settings.").arg(pie.selection.summary)
             if (pie.count === 0)
                 return qsTr("Nothing to offer for %1").arg(pie.selection.summary)
             return pie.stage === OverlayController.Pick ? qsTr("%1 — click an option").arg(pie.selection.summary)

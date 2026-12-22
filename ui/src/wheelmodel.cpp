@@ -161,13 +161,38 @@ QVariantMap WheelModel::get(int row) const
 
 int WheelModel::countFor(const QString &mode) const
 {
-    return int(buildItems(m_wheel, mode, m_language).size());
+    return int(visibleItems(mode).size());
+}
+
+void WheelModel::setHidden(const QHash<QString, QStringList> &hidden)
+{
+    if (hidden == m_hidden)
+        return;
+    m_hidden = hidden;
+    rebuild();
+}
+
+QList<WheelItem> WheelModel::visibleItems(const QString &mode, bool *allHidden) const
+{
+    const QList<WheelItem> items = buildItems(m_wheel, mode, m_language);
+    const QStringList hidden = m_hidden.value(normalizeMode(mode));
+    QList<WheelItem> shown;
+    for (const WheelItem &item : items) {
+        if (!hidden.contains(item.id))
+            shown.append(item);
+    }
+    // Without its actions the wheel could not even be used to open the folder.
+    if (shown.isEmpty() && normalizeMode(mode) == QLatin1String("actions"))
+        shown = items;
+    if (allHidden)
+        *allHidden = shown.isEmpty() && !items.isEmpty();
+    return shown;
 }
 
 void WheelModel::rebuild()
 {
     beginResetModel();
-    m_items = buildItems(m_wheel, m_mode, m_language);
+    m_items = visibleItems(m_mode, &m_allHidden);
     endResetModel();
     Q_EMIT countChanged();
 }

@@ -2,10 +2,12 @@
 #include "kdetranslations.h"
 #include "jobmanager.h"
 #include "jobrunner.h"
+#include "overlaycontroller.h"
 #include "recentmodel.h"
 #include "selection.h"
 #include "settings.h"
 #include "shelfmodel.h"
+#include "wheelmodel.h"
 
 #include <QDrag>
 #include <QDragEnterEvent>
@@ -455,6 +457,81 @@ private Q_SLOTS:
         QTRY_VERIFY(!dialog->property("visible").toBool());
         for (const QString &f : std::as_const(files))
             QVERIFY2(QFile::exists(f), qPrintable(f));
+        item->setParentItem(nullptr);
+        QVERIFY2(g_warnings.isEmpty(), qPrintable(g_warnings.join(QLatin1Char('\n'))));
+    }
+
+    void hiddenItemsLeaveTheDragWheelButNotHome()
+    {
+        g_warnings.clear();
+        Settings *settings = app->settings();
+        for (const char *mode : {"convert", "tools", "actions"}) // left by a run that failed
+            settings->showAllWheelItems(QString::fromLatin1(mode));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString file = dir.filePath(QStringLiteral("a.mp4"));
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.close();
+        app->overlay()->selection()->setFiles({file});
+        app->home()->setFiles({file});
+        WheelModel *wheel = app->overlay()->selection()->model();
+        WheelModel *home = app->home()->model();
+        const QString convert = QStringLiteral("convert");
+        QTRY_COMPARE(wheel->countFor(convert), 3);
+        QTRY_COMPARE(home->countFor(convert), 3);
+
+        QQmlComponent component(engine);
+        component.loadFromModule("NashiApp", "WheelItemsBox");
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QQuickWindow window;
+        window.resize(700, 420);
+        std::unique_ptr<QObject> box(component.create());
+        auto *item = qobject_cast<QQuickItem *>(box.get());
+        QVERIFY(item);
+        item->setParentItem(window.contentItem());
+        item->setWidth(700);
+        window.show();
+        const auto chip = [&](const char *name) {
+            QList<QQuickItem *> found;
+            findItems(item, QString::fromLatin1(name), &found);
+            return found.size() == 1 ? found.constFirst() : nullptr;
+        };
+        const auto count = [&] {
+            return box->findChild<QObject *>(QStringLiteral("wheelItemsCount"))->property("text").toString();
+        };
+        QTRY_VERIFY(chip("wheelItem_mp3"));
+        QVERIFY(!chip("wheelItem_heic")); // no file can become one here
+        QCOMPARE(count(), QStringLiteral("4 of 4 shown"));
+        QMetaObject::invokeMethod(chip("wheelItem_mp3"), "clicked");
+        QCOMPARE(settings->hiddenWheelItems(convert), QStringList{QStringLiteral("mp3")});
+        QCOMPARE(count(), QStringLiteral("3 of 4 shown"));
+        QCOMPARE(wheel->countFor(convert), 2);
+        QCOMPARE(home->countFor(convert), 3);
+        saveShot(&window, QStringLiteral("wheel-items"));
+        QMetaObject::invokeMethod(chip("wheelItem_mp3"), "clicked");
+        QCOMPARE(wheel->countFor(convert), 3);
+
+        QMetaObject::invokeMethod(chip("wheelItem_gif"), "clicked");
+        QMetaObject::invokeMethod(box->findChild<QObject *>(QStringLiteral("wheelItemsShowAll")), "clicked");
+        QVERIFY(settings->hiddenWheelItems(convert).isEmpty());
+
+        // The last action cannot be hidden.
+        box->setProperty("mode", QStringLiteral("actions"));
+        QVERIFY(chip("wheelItem_reveal"));
+        QMetaObject::invokeMethod(chip("wheelItem_copy"), "clicked");
+        QVERIFY(!chip("wheelItem_reveal")->isEnabled());
+        QVERIFY(chip("wheelItem_copy")->isEnabled());
+        settings->showAllWheelItems(QStringLiteral("actions"));
+        QVERIFY(chip("wheelItem_reveal")->isEnabled());
+
+        // Tools without a form never reach the wheel.
+        box->setProperty("mode", QStringLiteral("tools"));
+        QVERIFY(chip("wheelItem_compress"));
+        QVERIFY(!chip("wheelItem_trim"));
+
+        app->overlay()->selection()->clear();
+        app->home()->clear();
         item->setParentItem(nullptr);
         QVERIFY2(g_warnings.isEmpty(), qPrintable(g_warnings.join(QLatin1Char('\n'))));
     }
