@@ -800,6 +800,120 @@ extern "C" {
     fn libc_kill(pid: i32, sig: i32) -> i32;
 }
 
+/// A `yt-dlp` that "downloads" the file in `$FAKE_MEDIA` and logs its arguments.
+fn fake_ytdlp(dir: &Path) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let script = bin.join("yt-dlp");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\n\
+         printf '%s\\n' \"$@\" > \"$FAKE_LOG\"\n\
+         while [ $# -gt 0 ]; do [ \"$1\" = -P ] && out=$2; shift; done\n\
+         [ -n \"$out\" ] && cp \"$FAKE_MEDIA\" \"$out/\"\n\
+         exit 0\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    format!("{}:{}", s(&bin), std::env::var("PATH").unwrap())
+}
+
+/// Web videos end up as MP4 with sound that phones and other apps can play.
+#[test]
+fn downloaded_videos_are_made_playable_mp4s() {
+    need!("ffmpeg", "ffprobe");
+    let d = tempfile::tempdir().unwrap();
+    let path = fake_ytdlp(d.path());
+    let log = d.path().join("args.txt");
+    let make = |name: &str, args: &[&str]| {
+        let p = d.path().join(name);
+        let mut all = vec!["-v", "error", "-y", "-f", "lavfi", "-i"];
+        all.extend_from_slice(args);
+        all.push(s(&p));
+        tool("ffmpeg", &all);
+        p
+    };
+    let picture = "testsrc2=s=160x120:r=10:d=1";
+    let tone = ["-f", "lavfi", "-i", "sine=f=440:d=1", "-shortest"];
+    let with_sound = |rest: &[&'static str]| {
+        let mut a = vec![picture];
+        a.extend(tone);
+        a.extend(rest);
+        a
+    };
+    let fetch = |media: &Path, kind: &str| {
+        let out = d.path().join(format!("out-{}", out_name(media, kind)));
+        let r = run_env(
+            &[
+                "download",
+                "https://example.com/watch?v=1",
+                "--kind",
+                kind,
+                "--out-dir",
+                s(&out),
+                "--json",
+            ],
+            &[
+                ("PATH", &path),
+                ("FAKE_MEDIA", s(media)),
+                ("FAKE_LOG", s(&log)),
+            ],
+        );
+        r.ok();
+        assert_no_temp(&out);
+        r.one()
+    };
+    let codecs = |p: &Path| -> Vec<String> {
+        ffprobe_json(p)["streams"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["codec_name"].as_str().unwrap().to_string())
+            .collect()
+    };
+
+    // Opus in an MP4: the picture is copied, only the sound is encoded again.
+    let opus = make(
+        "opus.mp4",
+        &with_sound(&["-c:v", "libx264", "-c:a", "libopus"]),
+    );
+    let out = fetch(&opus, "video");
+    assert_eq!(out.file_name().unwrap(), "opus.mp4");
+    assert_eq!(codecs(&out), ["h264", "aac"]);
+
+    // Another container becomes MP4.
+    let webm = make(
+        "clip.webm",
+        &with_sound(&["-c:v", "libvpx-vp9", "-c:a", "libopus"]),
+    );
+    let out = fetch(&webm, "video");
+    assert_eq!(out.file_name().unwrap(), "clip.mp4");
+    assert_eq!(codecs(&out), ["vp9", "aac"]);
+
+    // Nothing to do: the file arrives as it was served.
+    let plain = make(
+        "plain.mp4",
+        &with_sound(&["-c:v", "libx264", "-c:a", "aac"]),
+    );
+    assert_eq!(hash(&fetch(&plain, "video")), hash(&plain));
+    let args = std::fs::read_to_string(&log).unwrap();
+    assert!(args.contains("vcodec:h264,acodec:m4a"), "{args}");
+
+    // Links with only sound keep their file, and a video MP4 cannot hold is kept too.
+    let sound = make("song.opus", &["sine=f=440:d=1", "-c:a", "libopus"]);
+    assert_eq!(hash(&fetch(&sound, "video")), hash(&sound));
+    let odd = make("odd.avi", &[picture, "-c:v", "huffyuv"]);
+    assert_eq!(hash(&fetch(&odd, "video")), hash(&odd));
+
+    // Other kinds are left alone.
+    assert_eq!(hash(&fetch(&opus, "audio")), hash(&opus));
+}
+
+fn out_name(media: &Path, kind: &str) -> String {
+    format!("{}-{kind}", media.file_name().unwrap().to_string_lossy())
+}
+
 #[test]
 fn download_ytdlp_local_and_cancellation() {
     let d = tempfile::tempdir().unwrap();

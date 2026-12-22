@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::deps::{require, Deps};
-use crate::detect::sniff_bytes;
+use crate::detect::{media_probe, sniff_bytes};
 use crate::events::{path_str, ErrorCode, Event, JobError, JobResult, Sink};
 use crate::fsops::{files_in, Staged, WorkDir};
 use crate::job::Summary;
@@ -589,6 +589,48 @@ fn download_curl(
     Ok(vec![staged.commit()?])
 }
 
+/// Puts a downloaded video into MP4, with its sound as AAC unless MP4 players know
+/// the codec. The picture is never encoded again. A file without a picture, or one
+/// MP4 cannot hold, stays as the site served it.
+fn playable_mp4(file: PathBuf, deps: &Deps) -> JobResult<PathBuf> {
+    let Ok(Some(p)) = media_probe(deps, &file) else {
+        return Ok(file);
+    };
+    if !p.has_video {
+        return Ok(file);
+    }
+    let is_mp4 = file
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("mp4"));
+    let sound_plays = p
+        .audio_codec
+        .as_deref()
+        .is_none_or(|c| matches!(c, "aac" | "mp3" | "ac3" | "eac3" | "alac"));
+    if is_mp4 && sound_plays {
+        return Ok(file);
+    }
+    let dir = file.with_extension("nashi-mp4");
+    std::fs::create_dir(&dir)?;
+    let name = file.with_extension("mp4");
+    let out = dir.join(name.file_name().unwrap_or("video.mp4".as_ref()));
+    let mut cmd = Cmd::new(require(deps, "ffmpeg")?)
+        .args(["-hide_banner", "-nostdin", "-y", "-loglevel", "error"])
+        .ff_input(&file)
+        .args(["-map", "0:V:0", "-map", "0:a?", "-c", "copy"]);
+    if !sound_plays {
+        cmd = cmd.args(["-c:a", "aac", "-b:a", "192k"]);
+    }
+    let made = cmd
+        .args(["-movflags", "+faststart", "-f", "mp4"])
+        .arg_cat("file:", &out)
+        .run_ok();
+    match made {
+        Ok(_) => Ok(out),
+        Err(_) if !is_cancelled() => Ok(file),
+        Err(e) => Err(e),
+    }
+}
+
 fn download_ytdlp(
     url: &str,
     kind: DownloadKind,
@@ -625,8 +667,13 @@ fn download_ytdlp(
         DownloadKind::Video | DownloadKind::Auto => {
             if deps.has("ffmpeg") {
                 cmd.args([
+                    // Parts that belong in an MP4 first, then anything.
                     "-f",
-                    "bestvideo+bestaudio/best",
+                    "bestvideo[ext=mp4]+bestaudio[ext=m4a]/\
+                     bestvideo[ext=mp4]+bestaudio[acodec^=mp4a]/\
+                     best[ext=mp4]/bestvideo+bestaudio/best",
+                    "--format-sort",
+                    "res,vcodec:h264,acodec:m4a",
                     "--merge-output-format",
                     "mp4",
                 ])
@@ -678,8 +725,16 @@ fn download_ytdlp(
         return Err(JobError::tool_failed("yt-dlp produced no output file"));
     }
 
+    let playable = matches!(kind, DownloadKind::Video | DownloadKind::Auto) && deps.has("ffmpeg");
     let mut committed = Vec::with_capacity(produced.len());
     for f in produced {
+        let f = match playable {
+            true => {
+                prog.emit_indeterminate();
+                playable_mp4(f, deps)?
+            }
+            false => f,
+        };
         let fname = f
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
