@@ -2,6 +2,7 @@
 //! conversion/tool engines used by `nashi-cli` (see `docs/CLI-PROTOCOL.md`).
 
 pub mod catalog;
+pub mod checksum;
 pub mod deps;
 pub mod detect;
 pub mod download;

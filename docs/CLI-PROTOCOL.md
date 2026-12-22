@@ -14,6 +14,8 @@ Stable contract. Changing it requires updating `ui/` and this file in the same c
 | `nashi-cli tool TOOL_ID FILE... [--out-dir DIR] [--options JSON] [--password-stdin] --json` | Run a tool (single-input tools run per file; multi-input tools take all files) |
 | `nashi-cli preview FILE --kind frame\|waveform\|pages --out-dir DIR [...] --json` | Render editor preview PNGs (frame, waveform, PDF pages) into `DIR` |
 | `nashi-cli suggest FILE [--at SEC] [--kinds LIST] [--lang LANGS] --json` | Find places in a picture or video frame that look like personal data (OCR) |
+| `nashi-cli hash FILE... [--algorithm sha256\|sha512\|md5] [--json]` | Checksums of files (default SHA-256) |
+| `nashi-cli hash --verify LIST [--algorithm …] [--json]` | Check the files named in a checksum list |
 | `nashi-cli download URL [--kind auto\|video\|audio\|thumbnail\|image] [--out-dir DIR] --json` | Download an `http`/`https` URL via `yt-dlp` or `curl` |
 
 Without `--json` the CLI prints human-readable text. Exit codes: `0` all succeeded, `1` one or more inputs failed, `2` usage error, `3` required external tool missing, `130` cancelled (SIGINT/SIGTERM).
@@ -228,3 +230,9 @@ nashi-cli download URL [--kind auto|video|audio|thumbnail|image] [--out-dir DIR]
 - PDF to `epub` or `docx` option `pdf_layout`: `editable` (default) or `pages`, which writes each page as a JPEG in a fixed-layout EPUB or a DOCX section of the page's size. It needs `pdftoppm` and `pdfinfo`, works for PDFs with no text, and uses `dpi` (default 150). A page over 100 megapixels, a file over 20 gigapixels or pictures over 2 GB return `invalid_input`.
 - `normalizeAudio` measures the file first and then changes the level evenly where the target allows, which keeps its dynamics. It falls back to dynamic normalizing where that would exceed the true peak limit.
 - PDF to pictures, `jpg`/`png` and `pdf_layout: pages`, render each page's visible box (CropBox). Size limits apply to both.
+
+### `hash` command
+
+- Text output is the format of `sha256sum`: `digest  path`, with the path as given; a name with a backslash or line break is escaped the same way. `--json` prints `{"algorithm": "sha256", "files": [{"path": "/a", "hash": "…"}]}`; a file that cannot be read has `error` (`{"code", "message"}`) in place of `hash`. Exit 1 when any file failed.
+- `--verify LIST` reads such a list (both `  ` and ` *`, blank lines and `#` comments allowed, CRLF too). Relative paths start at the list's folder. Without `--algorithm` the length of the first digest decides. Text output is `path: OK` or `path: FAILED`. `--json` prints `{"algorithm", "ok", "damaged_lines", "files": [{"path", "status"}]}` with `status` `ok`, `mismatch`, `unreadable` or `wrong_length`. Exit 0 only when every line was confirmed; a damaged line or a list without checksums exits 1.
+- Files are only read. Folders, pipes and devices are refused.

@@ -3,13 +3,14 @@
 //! diagnostics go to stderr.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use nashi_core::catalog;
+use nashi_core::checksum;
 use nashi_core::deps::{self, Deps};
 use nashi_core::detect;
 use nashi_core::download;
@@ -54,6 +55,23 @@ impl From<CliDownloadKind> for download::DownloadKind {
             CliDownloadKind::Audio => download::DownloadKind::Audio,
             CliDownloadKind::Thumbnail => download::DownloadKind::Thumbnail,
             CliDownloadKind::Image => download::DownloadKind::Image,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum CliAlgorithm {
+    Sha256,
+    Sha512,
+    Md5,
+}
+
+impl From<CliAlgorithm> for checksum::Algorithm {
+    fn from(a: CliAlgorithm) -> Self {
+        match a {
+            CliAlgorithm::Sha256 => checksum::Algorithm::Sha256,
+            CliAlgorithm::Sha512 => checksum::Algorithm::Sha512,
+            CliAlgorithm::Md5 => checksum::Algorithm::Md5,
         }
     }
 }
@@ -141,6 +159,17 @@ enum Cmd {
         kinds: Option<String>,
         #[arg(long)]
         lang: Option<String>,
+    },
+    /// Print checksums of files, or check the files in a checksum list.
+    Hash {
+        #[arg(required_unless_present = "verify", conflicts_with = "verify")]
+        files: Vec<PathBuf>,
+        /// Default sha256; with --verify, the one the list was made with.
+        #[arg(long, ignore_case = true)]
+        algorithm: Option<CliAlgorithm>,
+        /// Check every file named in this list (paths are relative to it).
+        #[arg(long, value_name = "LIST")]
+        verify: Option<PathBuf>,
     },
     /// Download a URL via yt-dlp or curl.
     Download {
@@ -298,6 +327,119 @@ fn run_job(
         job::run(&kind, &files, out_dir.as_deref(), &opts, deps, &sink)
     };
     ExitCode::from(summary.exit_code() as u8)
+}
+
+fn out_bytes(line: &[u8]) {
+    let mut out = std::io::stdout().lock();
+    if out
+        .write_all(line)
+        .and_then(|()| out.write_all(b"\n"))
+        .is_err()
+    {
+        STDOUT_FAILED.store(true, Ordering::Relaxed);
+    }
+}
+
+fn hash_files(files: &[PathBuf], algorithm: checksum::Algorithm, json: bool) -> ExitCode {
+    let mut failed = false;
+    let mut found = Vec::new();
+    for f in files {
+        match checksum::digest(f, algorithm) {
+            Ok(digest) if json => found.push(serde_json::json!({
+                "path": std::path::absolute(f).unwrap_or_else(|_| f.clone()).to_string_lossy(),
+                "hash": digest,
+            })),
+            Ok(digest) => out_bytes(&checksum::line(&digest, f)),
+            Err(e) => {
+                failed = true;
+                if json {
+                    found.push(serde_json::json!({
+                        "path": std::path::absolute(f).unwrap_or_else(|_| f.clone()).to_string_lossy(),
+                        "error": { "code": e.code, "message": e.message },
+                    }));
+                } else {
+                    eprintln!("nashi-cli: {}: {}", f.display(), e.message);
+                }
+            }
+        }
+    }
+    if json {
+        print_json(&serde_json::json!({ "algorithm": algorithm.name(), "files": found }));
+    }
+    ExitCode::from(u8::from(failed))
+}
+
+/// Checks a list as `sha256sum -c` does. Anything that could not be confirmed,
+/// also a damaged line or an empty list, is a failure.
+fn hash_verify(list: &Path, chosen: Option<checksum::Algorithm>, json: bool) -> ExitCode {
+    let text = match std::fs::read(list) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("nashi-cli: {}: {e}", list.display());
+            return ExitCode::from(1);
+        }
+    };
+    let base = list.parent().unwrap_or(Path::new(""));
+    let mut results = Vec::new();
+    let mut damaged = 0;
+    let mut algorithm = chosen;
+    for line in text.split(|b| *b == b'\n') {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let (expected, path) = match checksum::parse(line) {
+            checksum::Entry::Ignored => continue,
+            checksum::Entry::Damaged => {
+                damaged += 1;
+                continue;
+            }
+            checksum::Entry::File { digest, path } => (digest, path),
+        };
+        // The first digest tells which algorithm made the list.
+        algorithm = algorithm.or(checksum::Algorithm::from_digits(expected.len()));
+        let status = match algorithm {
+            Some(a) if a.digits() == expected.len() => {
+                match checksum::digest(&base.join(&path), a) {
+                    Ok(d) if d == expected => "ok",
+                    Ok(_) => "mismatch",
+                    Err(_) => "unreadable",
+                }
+            }
+            _ => "wrong_length",
+        };
+        if !json {
+            let text = match status {
+                "ok" => "OK",
+                "mismatch" => "FAILED",
+                "unreadable" => "FAILED open or read",
+                _ => "FAILED (the digest has the wrong length)",
+            };
+            out!("{}: {text}", path.display());
+        }
+        results.push((path, status));
+    }
+    let bad = results.iter().filter(|(_, s)| *s != "ok").count();
+    let passed = bad == 0 && damaged == 0 && !results.is_empty();
+    if json {
+        print_json(&serde_json::json!({
+            "algorithm": algorithm.map(|a| a.name()),
+            "ok": passed,
+            "damaged_lines": damaged,
+            "files": results
+                .iter()
+                .map(|(p, s)| serde_json::json!({ "path": p.to_string_lossy(), "status": s }))
+                .collect::<Vec<_>>(),
+        }));
+    } else {
+        if results.is_empty() {
+            eprintln!("nashi-cli: {}: no checksums found", list.display());
+        }
+        if bad > 0 {
+            eprintln!("nashi-cli: {bad} file(s) could not be confirmed");
+        }
+        if damaged > 0 {
+            eprintln!("nashi-cli: {damaged} line(s) are not checksums");
+        }
+    }
+    ExitCode::from(u8::from(!passed))
 }
 
 fn main() -> ExitCode {
@@ -605,6 +747,21 @@ fn real_main() -> ExitCode {
                     return ExitCode::from(code_num);
                 }
             }
+        }
+        Cmd::Hash {
+            files,
+            algorithm,
+            verify,
+        } => {
+            let algorithm = algorithm.map(Into::into);
+            return match verify {
+                Some(list) => hash_verify(&list, algorithm, json),
+                None => hash_files(
+                    &files,
+                    algorithm.unwrap_or(checksum::Algorithm::Sha256),
+                    json,
+                ),
+            };
         }
         Cmd::Download { url, kind, out_dir } => {
             if let Err(e) = process::install_signal_handlers() {
