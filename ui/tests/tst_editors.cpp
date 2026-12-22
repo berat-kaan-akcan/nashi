@@ -103,6 +103,14 @@ bool createDummyFile(const QString &path, const QByteArray &bytes = QByteArray("
     f.write(bytes);
     return true;
 }
+
+// Finish pending layout, so that positions read next stay true during a drag.
+// Changing a tool moves the editor only when the next frame is prepared.
+void settleLayout(QQuickWindow *w)
+{
+    w->grabWindow();
+}
+
 // Drag with the left button in small steps, as a hand would.
 void drag(QQuickWindow *w, QPointF from, QPointF to, int steps = 8)
 {
@@ -260,7 +268,10 @@ private Q_SLOTS:
         QTRY_VERIFY(stage->width() > 0);
         // Image pixels to window coordinates; a pixel is `scale` points on screen.
         const double scale = stage->width() / 640.0;
-        const auto at = [&](double x, double y) { return stage->mapToScene(QPointF(x * scale, y * scale)); };
+        const auto at = [&](double x, double y) {
+            settleLayout(w);
+            return stage->mapToScene(QPointF(x * scale, y * scale));
+        };
         const double slack = 2.0 / scale + 1;
         QCOMPARE(rectOf(w).value(QStringLiteral("w")).toInt(), 640);
 
@@ -760,6 +771,20 @@ private Q_SLOTS:
         QVERIFY2(g_messages.isEmpty(), qPrintable(g_messages.join(QLatin1Char('\n'))));
     }
 
+    void aLateAnswerForTheLastFileIsIgnored()
+    {
+        // The same tool opened for another file before the first one is read.
+        const QString late = tempDir.filePath(QStringLiteral("late-photo.png"));
+        QVERIFY(createSamplePhoto(late, 640, 360));
+        QQuickWindow *w = openEditor(QStringLiteral("compress"), QStringLiteral("Compress"), late);
+        QVERIFY(w);
+        app->showOptions(QStringLiteral("compress"), QStringLiteral("Compress"), {videoPath});
+        QTRY_VERIFY_WITH_TIMEOUT(w->property("duration").toDouble() > 12.0, 10000);
+        QTest::qWait(1500); // the fake CLI answers for "late-" files after a second
+        QVERIFY(w->property("duration").toDouble() > 12.0);
+        w->hide();
+    }
+
     void splitVideoFormChoosesClips()
     {
         g_messages.clear();
@@ -1082,12 +1107,18 @@ private Q_SLOTS:
         auto *annotate = w->findChild<QObject *>(QStringLiteral("annotateEditor"));
         auto *stage = w->findChild<QQuickItem *>(QStringLiteral("annotateStage"));
         QVERIFY(annotate && stage);
+        // Until the size is known the canvas has the size of the preview.
+        QTRY_COMPARE_WITH_TIMEOUT(w->property("mediaWidth").toInt(), 640, 10000);
         QTRY_VERIFY_WITH_TIMEOUT(!annotate->property("resolvedImageUrl").toString().isEmpty(), 10000);
         QTRY_VERIFY(stage->width() > 0);
         QMetaObject::invokeMethod(annotate, "clearAll");
+        settleLayout(w);
         const double canvasW = annotate->property("canvasWidth").toDouble();
         const double scale = stage->width() / canvasW;
-        const auto at = [&](double x, double y) { return stage->mapToScene(QPointF(x * scale, y * scale)); };
+        const auto at = [&](double x, double y) {
+            settleLayout(w);
+            return stage->mapToScene(QPointF(x * scale, y * scale));
+        };
         const double slack = 2.0 / scale + 1;
         const auto items = [&] { return annotate->property("items").toList(); };
         const int before = items().size();
@@ -1131,6 +1162,8 @@ private Q_SLOTS:
         QVERIFY(w);
         auto *annotate = w->findChild<QObject *>(QStringLiteral("annotateEditor"));
         QVERIFY(annotate);
+        // Until the size is known the canvas has the size of the preview.
+        QTRY_COMPARE_WITH_TIMEOUT(w->property("mediaWidth").toInt(), 640, 10000);
         QTRY_VERIFY_WITH_TIMEOUT(!annotate->property("resolvedImageUrl").toString().isEmpty(), 10000);
         const auto item = [annotate](int i) {
             return annotate->property("items").toList().at(i).toMap();

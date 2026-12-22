@@ -438,8 +438,10 @@ void App::showOptions(const QString &id, const QString &title, const QStringList
     QPointer<QQuickWindow> guard(w);
     CliCall::run(this, m_cliPath, {QStringLiteral("inspect"), QFileInfo(files.constFirst()).absoluteFilePath(),
                                    QStringLiteral("--json")},
-                 [guard, id](bool ok, const QJsonObject &result, const QString &) {
-                     if (!ok || !guard || guard->property("toolId").toString() != id)
+                 [guard, id, files](bool ok, const QJsonObject &result, const QString &) {
+                     // The window may show another tool or other files by now.
+                     if (!ok || !guard || guard->property("toolId").toString() != id
+                         || guard->property("files").toStringList() != files)
                          return;
                      const QJsonArray list = result.value(QStringLiteral("files")).toArray();
                      if (!list.isEmpty())
