@@ -139,6 +139,89 @@ fn lossless_image_reaches_its_target_by_shrinking() {
     assert!((i64::from(w) - 2 * i64::from(h)).abs() <= 2, "{w}x{h}");
 }
 
+/// A size the quality alone can reach must not cost more quality than needed.
+#[test]
+fn image_target_keeps_the_best_quality_that_fits() {
+    need!("magick");
+    let d = tempfile::tempdir().unwrap();
+    let p = noisy(d.path(), "photo.jpg", 800, 600);
+    // The size this picture has at quality 60, so that 82 is too large.
+    let reference = d.path().join("reference.jpg");
+    tool("magick", &[s(&p), "-quality", "60", s(&reference)]);
+    let target = size(&reference) + 200;
+    let r = tool_run(
+        "compress",
+        &[&p],
+        Some(&format!(r#"{{"target_bytes":{target}}}"#)),
+    );
+    r.ok();
+    let got = size(&r.one());
+    assert!(got <= target, "{got} > {target}");
+    assert!(got * 10 >= target * 9, "{got} is far below {target}");
+    assert_eq!(dims(&r.one()), (800, 600));
+}
+
+#[test]
+fn quality_priority_keeps_the_resolution_or_says_why_not() {
+    need!("magick");
+    let d = tempfile::tempdir().unwrap();
+    let p = noisy(d.path(), "photo.jpg", 800, 600);
+    let run = |target: u64, priority: &str| {
+        tool_run(
+            "compress",
+            &[&p],
+            Some(&format!(
+                r#"{{"target_bytes":{target},"target_priority":"{priority}"}}"#
+            )),
+        )
+    };
+    let r = run(size(&p) / 2, "quality");
+    r.ok();
+    assert_eq!(dims(&r.one()), (800, 600));
+
+    // Out of reach without fewer pixels: Size resizes, Quality refuses.
+    let small = 6000;
+    let r = run(small, "size");
+    r.ok();
+    assert!(size(&r.one()) <= small);
+    assert!(dims(&r.one()).0 < 800);
+    std::fs::remove_file(r.one()).unwrap();
+    let before = walk(d.path()).len();
+    let r = run(small, "quality");
+    assert_eq!(r.error_codes(), ["invalid_options"]);
+    let message = r
+        .events
+        .iter()
+        .find(|e| e["event"] == "error")
+        .and_then(|e| e["message"].as_str())
+        .unwrap()
+        .to_string();
+    assert!(
+        message.contains("without lowering the resolution"),
+        "{message}"
+    );
+    assert_eq!(walk(d.path()).len(), before);
+
+    let r = run(small, "speed");
+    assert_eq!(r.error_codes(), ["invalid_options"]);
+}
+
+#[test]
+fn quality_priority_never_shrinks_a_lossless_picture() {
+    need!("magick");
+    let d = tempfile::tempdir().unwrap();
+    let p = noisy(d.path(), "shot.png", 600, 300);
+    let target = size(&p) / 3;
+    let r = tool_run(
+        "compress",
+        &[&p],
+        Some(&format!(
+            r#"{{"target_bytes":{target},"target_priority":"quality"}}"#
+        )),
+    );
+    assert_eq!(r.error_codes(), ["invalid_options"]);
+}
+
 #[test]
 fn unreachable_target_fails_and_leaves_nothing_behind() {
     need!("magick");

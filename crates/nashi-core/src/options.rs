@@ -210,6 +210,9 @@ pub struct Options {
     pub target_bytes: Option<u64>,
     /// `compress`: reduce by this percentage of the input (0 < p < 100).
     pub percentage: Option<f64>,
+    /// `compress` images with a size target: `size` (default) may lower the
+    /// resolution to reach it, `quality` never does.
+    pub target_priority: Option<String>,
     /// `compress` images: shrink so the longest edge is at most this many pixels.
     pub max_edge: Option<u32>,
     /// `compress` images: resize each to this fraction of its own size (0 < s <= 1).

@@ -13,6 +13,7 @@ pub mod pdf;
 pub mod sheetfit;
 pub mod sheets;
 pub mod subtitle;
+pub mod targetsize;
 pub mod textclip;
 pub mod zipw;
 

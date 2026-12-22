@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use super::{Ctx, Input, Produced};
+use super::{targetsize, Ctx, Input, Produced};
 use crate::deps::{require, Deps};
 use crate::events::{JobError, JobResult};
 use crate::fsops::{Staged, WorkDir};
@@ -630,7 +630,16 @@ fn compress(ctx: &Ctx, input: &Input) -> JobResult<Produced> {
             _ => vec!["-quality".into(), quality.to_string()],
         }
     };
-    let mut quality = o.quality.unwrap_or(82);
+    let quality = o.quality.unwrap_or(82);
+    let keep_resolution = match o.target_priority.as_deref() {
+        None | Some("size") => false,
+        Some("quality") => true,
+        Some(_) => {
+            return Err(JobError::invalid_options(
+                "target_priority must be size or quality",
+            ))
+        }
+    };
     let Some(target) = target else {
         let mut ops = encode(quality);
         ops.extend(resize);
@@ -647,35 +656,51 @@ fn compress(ctx: &Ctx, input: &Input) -> JobResult<Produced> {
     // Quality only reaches lossy formats that ImageMagick itself writes.
     let lossy = matches!(out_ext, "jpg" | "webp" | "heic" | "avif")
         && d.magick_can(im_format(out_ext), true);
-    let mut scale = 1.0f64;
-    for _ in 0..24 {
-        let mut ops = encode(quality);
-        ops.extend(resize.iter().cloned());
-        if scale < 1.0 {
-            ops.extend(["-resize".to_string(), format!("{}%", scale * 100.0)]);
-        }
-        write_as(
-            ctx,
-            &src,
-            &src_ext,
-            out_ext,
-            &os(&ops),
-            false,
-            &staged,
-            &work,
-        )?;
-        if std::fs::metadata(staged.path())?.len() <= target {
-            return Ok(staged.commit()?.into());
-        }
-        // Lower the quality first, then shrink; the shrink is always from the
-        // starting size, so rounding does not compound and distort the shape.
-        if lossy && quality > 15 {
-            quality = (quality * 72 / 100).max(15);
+    // The best attempt so far; a later one may be too large or of lower quality.
+    let best = work.path().join("best-fit");
+    let mut best_quality = None;
+    let found = targetsize::search(
+        target,
+        quality,
+        lossy,
+        !keep_resolution,
+        |quality, scale| {
+            let mut ops = encode(quality);
+            ops.extend(resize.iter().cloned());
+            // Always from the starting size, so rounding does not compound.
+            if scale < 1.0 {
+                ops.extend(["-resize".to_string(), format!("{}%", scale * 100.0)]);
+            }
+            write_as(
+                ctx,
+                &src,
+                &src_ext,
+                out_ext,
+                &os(&ops),
+                false,
+                &staged,
+                &work,
+            )?;
+            let bytes = std::fs::metadata(staged.path())?.len();
+            if bytes <= target && best_quality.is_none_or(|b| quality > b) {
+                std::fs::copy(staged.path(), &best)?;
+                best_quality = Some(quality);
+            }
+            Ok(bytes)
+        },
+    )?;
+    if !found {
+        return Err(if keep_resolution {
+            JobError::invalid_options(
+                "This size can't be reached without lowering the resolution. \
+                 Choose a larger target or Size priority.",
+            )
         } else {
-            scale *= 0.8;
-        }
+            super::target_unreachable()
+        });
     }
-    Err(super::target_unreachable())
+    std::fs::copy(&best, staged.path())?;
+    Ok(staged.commit()?.into())
 }
 
 /// Single-input image tools.
