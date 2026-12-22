@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use super::{Ctx, Input, Produced};
 use crate::catalog::{category_of, Category};
 use crate::deps::require;
-use crate::detect::{ffprobe, Probe};
+use crate::detect::{media_probe, Probe};
 use crate::events::{ErrorCode, JobError, JobResult};
 use crate::fsops::{Staged, WorkDir};
 use crate::process::{Cmd, FfProgress};
@@ -266,13 +266,11 @@ fn run(ctx: &Ctx, cmd: Cmd, duration: Option<f64>, msg: &str) -> JobResult<()> {
 }
 
 fn probe(ctx: &Ctx, input: &Input) -> JobResult<Probe> {
-    let p = ffprobe(ctx.deps, &input.path).unwrap_or(Probe {
+    Ok(media_probe(ctx.deps, &input.path)?.unwrap_or(Probe {
         has_audio: true,
         has_video: matches!(input.category(), Category::Video | Category::Gif),
         ..Default::default()
-    });
-    p.refuse_playlist()?;
-    Ok(p)
+    }))
 }
 
 /// The MP4 and MOV muxers write the location, camera and date of an iPhone

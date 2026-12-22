@@ -177,6 +177,7 @@ pub(crate) fn decode_source(
         e if ff_encoder(e).is_some() && !deps.magick_can(im_format(e), false) => {
             // ImageMagick lacks this coder (e.g. TIFF/AVIF): decode with ffmpeg.
             let ff = require(deps, "ffmpeg")?;
+            crate::detect::media_probe(deps, path)?;
             let out = work.join("decoded.png");
             Cmd::new(ff)
                 .args(["-hide_banner", "-nostdin", "-y", "-loglevel", "error"])
@@ -1421,4 +1422,24 @@ fn read_qr(ctx: &Ctx, input: &Input) -> JobResult<Produced> {
         paths: vec![path],
         message: Some(text),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ffmpeg decodes pictures ImageMagick has no coder for, and would follow a list.
+    #[test]
+    fn playlists_posing_as_pictures_are_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let work = WorkDir::new_in(d.path()).unwrap();
+        // Never reached: the check comes before ffmpeg runs.
+        let deps = Deps::default().with("ffmpeg", "/nonexistent/ffmpeg");
+        for ext in ["avif", "tiff"] {
+            let p = d.path().join(format!("list.{ext}"));
+            std::fs::write(&p, "ffconcat version 1.0\nfile other.mp4\n").unwrap();
+            let e = decode_source(&deps, &p, ext, &work).unwrap_err();
+            assert_eq!(e.code, crate::events::ErrorCode::InvalidInput, "{e:?}");
+        }
+    }
 }

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog::Category;
 use crate::deps::{require, Deps};
-use crate::detect::{detect, ffprobe, pdf_pages, png_dimensions};
+use crate::detect::{detect, media_probe, pdf_pages, png_dimensions};
 use crate::engines::image;
 use crate::events::{path_str, JobError, JobResult};
 use crate::fsops::{files_in, unique_path, WorkDir};
@@ -185,9 +185,8 @@ fn render_frame(
         }
         Category::Video | Category::Gif => {
             let ff = require(deps, "ffmpeg")?;
-            let probe = ffprobe(deps, file);
+            let probe = media_probe(deps, file)?;
             if let Some(p) = &probe {
-                p.refuse_playlist()?;
                 if !p.has_video && cat != Category::Gif {
                     return Err(JobError::invalid_input("the file has no video stream"));
                 }
@@ -271,8 +270,7 @@ fn render_waveform(
         )));
     }
     let ff = require(deps, "ffmpeg")?;
-    if let Some(p) = ffprobe(deps, file) {
-        p.refuse_playlist()?;
+    if let Some(p) = media_probe(deps, file)? {
         if !p.has_audio {
             return Err(JobError::invalid_input("the file has no audio stream"));
         }

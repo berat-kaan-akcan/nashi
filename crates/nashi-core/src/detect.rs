@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use crate::catalog::{category_of, Category};
 use crate::deps::{probe_output, Deps};
+use crate::events::{JobError, JobResult};
 
 /// Detected type of an input file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -264,17 +265,38 @@ pub struct Probe {
     pub signature: String,
 }
 
-impl Probe {
-    /// ffmpeg goes by content, so a playlist named `.mp4` would otherwise put
-    /// other local files into the output.
-    pub fn refuse_playlist(&self) -> crate::events::JobResult<()> {
-        if self.playlist {
-            return Err(crate::events::JobError::invalid_input(
-                "This file is a playlist, not a media file.",
-            ));
-        }
-        Ok(())
+/// [`ffprobe`] for a file about to be given to ffmpeg, which goes by content:
+/// a playlist named `.mp4` would put other local files into the output, so it is
+/// refused. When ffprobe is missing or fails, the file itself is searched.
+pub fn media_probe(deps: &Deps, path: &Path) -> JobResult<Option<Probe>> {
+    let p = ffprobe(deps, path);
+    if p.as_ref().map_or_else(|| lists_files(path), |p| p.playlist) {
+        return Err(JobError::invalid_input(
+            "This file is a playlist, not a media file.",
+        ));
     }
+    Ok(p)
+}
+
+/// Whether the part ffmpeg guesses the format from (1 MB, after a possible ID3
+/// tag) marks a format that names other files: ffconcat, HLS, DASH or IMF.
+fn lists_files(path: &Path) -> bool {
+    let mut head = Vec::new();
+    if File::open(path)
+        .and_then(|f| f.take(2 * 1024 * 1024).read_to_end(&mut head))
+        .is_err()
+    {
+        return false;
+    }
+    let marks: [&[u8]; 4] = [
+        b"ffconcat version",
+        b"#EXTM3U",
+        b"<MPD",
+        b"<CompositionPlaylist",
+    ];
+    marks
+        .iter()
+        .any(|m| head.windows(m.len()).any(|w| w.eq_ignore_ascii_case(m)))
 }
 
 /// Read `(width, height)` directly from a PNG file's 24-byte IHDR header.

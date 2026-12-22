@@ -495,6 +495,10 @@ fn playlists_posing_as_media_are_refused() {
     refused(convert("gif", &[&list]));
     refused(tool_run("compress", &[&list], None));
     refused(tool_run("joinVideos", &[&real, &list], None));
+    // Without ffprobe the content decides.
+    let env = [("NASHI_DISABLE_TOOLS", "ffprobe")];
+    refused(run_env(&["convert", "mp3", s(&list), "--json"], &env));
+    run_env(&["convert", "mp3", s(&real), "--json"], &env).ok();
     for kind in ["frame", "waveform"] {
         let r = run(&[
             "preview",
