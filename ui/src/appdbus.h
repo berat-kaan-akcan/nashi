@@ -24,6 +24,7 @@ public Q_SLOTS:
     void ToggleShelf();
     void AddToShelf(const QStringList &paths);
     void ShowWindowPlacer();
+    void ForegroundWindow(const QString &app, const QString &desktopFile, bool fullScreen);
 
 private:
     App *m_app;

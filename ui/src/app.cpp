@@ -7,6 +7,7 @@
 #include "clilocator.h"
 #include "clipboardimport.h"
 #include "depsmodel.h"
+#include "foregroundwatcher.h"
 #include "iconprovider.h"
 #include "inputdclient.h"
 #include "jobmanager.h"
@@ -108,6 +109,7 @@ App::App(const Options &options, QObject *parent)
     , m_preview(new PreviewClient(this))
     , m_shelf(new ShelfModel(&m_settings->store(), this))
     , m_placer(new WindowPlacer(this))
+    , m_foreground(new ForegroundWatcher(this))
     , m_wheelChoices(new WheelChoices(this))
 {
     Q_ASSERT(!s_instance);
@@ -139,7 +141,14 @@ App::App(const Options &options, QObject *parent)
     connect(m_settings, &Settings::hiddenWheelItemsChanged, this, applyHidden);
     applyHidden();
 
-    connect(m_inputd, &InputdClient::chordStarted, m_overlay, &OverlayController::onChordStarted);
+    auto applyPause = [this] { m_foreground->setRules(m_settings->pauseFullScreen(), m_settings->pausedApps()); };
+    connect(m_settings, &Settings::pauseChanged, this, applyPause);
+    applyPause();
+
+    connect(m_inputd, &InputdClient::chordStarted, m_overlay, [this](const QString &mode) {
+        if (!m_foreground->paused())
+            m_overlay->onChordStarted(mode);
+    });
     connect(m_inputd, &InputdClient::chordReleased, m_overlay, &OverlayController::onChordReleased);
     connect(m_inputd, &InputdClient::chordCancelled, m_overlay, &OverlayController::onChordCancelled);
     connect(m_inputd, &InputdClient::wheelScrolled, m_overlay, &OverlayController::onWheelScrolled);

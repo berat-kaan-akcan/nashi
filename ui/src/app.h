@@ -25,6 +25,7 @@ class Selection;
 class Settings;
 class SetupCheck;
 class ShelfModel;
+class ForegroundWatcher;
 class WheelChoices;
 class WindowPlacer;
 class ToastController;
@@ -51,6 +52,7 @@ class App : public QObject
     Q_MOC_INCLUDE("shelfmodel.h")
     Q_MOC_INCLUDE("toastcontroller.h")
     Q_MOC_INCLUDE("windowplacer.h")
+    Q_MOC_INCLUDE("foregroundwatcher.h")
     Q_MOC_INCLUDE("wheelchoices.h")
     QML_ELEMENT
     QML_SINGLETON
@@ -70,6 +72,7 @@ class App : public QObject
     Q_PROPERTY(PreviewClient *preview READ preview CONSTANT)
     Q_PROPERTY(ShelfModel *shelf READ shelf CONSTANT)
     Q_PROPERTY(WindowPlacer *windowPlacer READ windowPlacer CONSTANT)
+    Q_PROPERTY(ForegroundWatcher *foreground READ foreground CONSTANT)
     Q_PROPERTY(WheelChoices *wheelChoices READ wheelChoices CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(QString cliPath READ cliPath CONSTANT)
@@ -110,6 +113,7 @@ public:
     PreviewClient *preview() const { return m_preview; }
     ShelfModel *shelf() const { return m_shelf; }
     WindowPlacer *windowPlacer() const { return m_placer; }
+    ForegroundWatcher *foreground() const { return m_foreground; }
     WheelChoices *wheelChoices() const { return m_wheelChoices; }
     QString version() const;
     QString cliPath() const { return m_cliPath; }
@@ -217,6 +221,7 @@ private:
     PreviewClient *m_preview;
     ShelfModel *m_shelf;
     WindowPlacer *m_placer;
+    ForegroundWatcher *m_foreground;
     WheelChoices *m_wheelChoices;
     QQmlEngine *m_engine = nullptr;
     OverlaySurfaces *m_surfaces = nullptr;

@@ -1,4 +1,6 @@
 #include "app.h"
+#include "foregroundwatcher.h"
+#include "inputdclient.h"
 #include "kdetranslations.h"
 #include "jobmanager.h"
 #include "jobrunner.h"
@@ -534,6 +536,35 @@ private Q_SLOTS:
         app->home()->clear();
         item->setParentItem(nullptr);
         QVERIFY2(g_warnings.isEmpty(), qPrintable(g_warnings.join(QLatin1Char('\n'))));
+    }
+
+    void noWheelOpensWhilePaused()
+    {
+        Settings *settings = app->settings();
+        settings->setPauseFullScreen(true); // a run that failed may have left it off
+        for (const QString &paused : settings->pausedApps())
+            settings->removePausedApp(paused);
+        const auto chord = [this] {
+            Q_EMIT app->inputd()->chordStarted(QStringLiteral("convert"));
+            const bool shown = app->overlay()->stage() != OverlayController::Hidden;
+            app->overlay()->cancel();
+            return shown;
+        };
+        ForegroundWatcher *front = app->foreground();
+        QVERIFY(chord());
+        front->setForeground(QStringLiteral("game"), QString(), true);
+        QVERIFY(!chord());
+        settings->setPauseFullScreen(false);
+        QVERIFY(chord());
+        QVERIFY(settings->addPausedApp(QStringLiteral(" Game ")));
+        QVERIFY(!settings->addPausedApp(QStringLiteral("game")));
+        QVERIFY(!settings->addPausedApp(QStringLiteral("  ")));
+        QVERIFY(!chord());
+        settings->removePausedApp(QStringLiteral("Game"));
+        QVERIFY(chord());
+        settings->setPauseFullScreen(true);
+        front->setForeground(QString(), QString(), false);
+        QVERIFY(chord());
     }
 
     void wheelActionsShareAndFloat()

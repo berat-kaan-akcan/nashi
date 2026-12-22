@@ -1,5 +1,6 @@
 #include "app.h"
 #include "cliargs.h"
+#include "foregroundwatcher.h"
 #include "iconprovider.h"
 #include "shelfmodel.h"
 
@@ -74,6 +75,9 @@ int main(int argc, char *argv[])
             std::fprintf(stderr, "nashi: could not register %s; continuing without single-instance support\n",
                          qPrintable(CliArgs::kService));
         }
+        // Not before: a second instance that only forwards must leave the
+        // running one's KWin script alone.
+        app.foreground()->start(CliArgs::kPath);
     } else {
         std::fprintf(stderr, "nashi: no session D-Bus; running without single-instance support\n");
     }

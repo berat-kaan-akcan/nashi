@@ -268,6 +268,71 @@ Page {
             WheelItemsBox {}
 
             SectionBox {
+                title: qsTr("Pause the wheel")
+                Switch {
+                    objectName: "pauseFullScreenSwitch"
+                    text: qsTr("No wheel over full-screen windows")
+                    checked: page.settings.pauseFullScreen
+                    onToggled: page.settings.pauseFullScreen = checked
+                }
+                Hint {
+                    text: qsTr("Keeps the wheel out of games and films. File managers are not affected.")
+                }
+                Text {
+                    text: qsTr("Never show the wheel over these apps:")
+                    font.pixelSize: Theme.sizeBody
+                    color: Theme.text
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    visible: page.settings.pausedApps.length > 0
+                    spacing: 6
+                    Repeater {
+                        model: page.settings.pausedApps
+                        delegate: NButton {
+                            required property string modelData
+                            objectName: "pausedApp_" + modelData
+                            compact: true
+                            selected: true
+                            iconName: "list-remove"
+                            text: modelData
+                            Accessible.name: qsTr("Remove %1").arg(modelData)
+                            onClicked: page.settings.removePausedApp(modelData)
+                        }
+                    }
+                }
+                Hint {
+                    visible: App.foreground.available
+                    text: qsTr("Add an app you used recently. If yours is missing, open it and come back.")
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    visible: recentApps.count > 0
+                    spacing: 6
+                    Repeater {
+                        id: recentApps
+                        model: {
+                            const paused = page.settings.pausedApps.map(a => a.toLowerCase())
+                            return App.foreground.recentApps.filter(a => !paused.includes(a.toLowerCase()))
+                        }
+                        delegate: NButton {
+                            required property string modelData
+                            objectName: "recentApp_" + modelData
+                            compact: true
+                            iconName: "list-add"
+                            text: modelData
+                            Accessible.name: qsTr("Add %1").arg(modelData)
+                            onClicked: page.settings.addPausedApp(modelData)
+                        }
+                    }
+                }
+                Hint {
+                    visible: !App.foreground.available
+                    text: qsTr("This needs KDE Plasma: only KWin tells Nashi which window is in front.")
+                }
+            }
+
+            SectionBox {
                 title: qsTr("PDF to image")
                 RowLayout {
                     Layout.fillWidth: true

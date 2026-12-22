@@ -41,6 +41,9 @@ class Settings : public QObject
     // Resolution of PDF and document pages converted to JPG or PNG.
     Q_PROPERTY(int pdfImageDpi READ pdfImageDpi WRITE setPdfImageDpi NOTIFY pdfImageDpiChanged)
     Q_PROPERTY(double maxWheelScale READ maxWheelScale CONSTANT)
+    // No wheel while a full-screen window or one of these apps is in front.
+    Q_PROPERTY(bool pauseFullScreen READ pauseFullScreen WRITE setPauseFullScreen NOTIFY pauseChanged)
+    Q_PROPERTY(QStringList pausedApps READ pausedApps NOTIFY pauseChanged)
     Q_PROPERTY(bool showShelfOnStartup READ showShelfOnStartup WRITE setShowShelfOnStartup NOTIFY showShelfOnStartupChanged)
 
 public:
@@ -49,6 +52,7 @@ public:
     static constexpr int kDefaultPdfImageDpi = 150;
     static constexpr int kMinPdfImageDpi = 36;
     static constexpr int kMaxPdfImageDpi = 1200;
+    static constexpr int kMaxPausedApps = 20;
 
     explicit Settings(QObject *parent = nullptr);
     // For tests: an explicit file.
@@ -91,6 +95,13 @@ public:
     bool showShelfOnStartup() const;
     void setShowShelfOnStartup(bool on);
 
+    bool pauseFullScreen() const;
+    void setPauseFullScreen(bool on);
+    QStringList pausedApps() const;
+    // Any case; false when the name is empty, too long or already there, or the list is full.
+    Q_INVOKABLE bool addPausedApp(const QString &app);
+    Q_INVOKABLE void removePausedApp(const QString &app);
+
     // Items left out of the drag wheel in `mode` (convert, tools or actions).
     Q_INVOKABLE QStringList hiddenWheelItems(const QString &mode) const;
     Q_INVOKABLE void setWheelItemHidden(const QString &mode, const QString &id, bool hidden);
@@ -123,6 +134,7 @@ Q_SIGNALS:
     void showShelfOnStartupChanged();
     void formatDefaultsChanged();
     void compressDefaultsChanged();
+    void pauseChanged();
     void hiddenWheelItemsChanged();
 
 private:

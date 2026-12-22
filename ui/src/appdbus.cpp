@@ -1,5 +1,6 @@
 #include "appdbus.h"
 #include "app.h"
+#include "foregroundwatcher.h"
 
 #include <QUrl>
 
@@ -57,6 +58,11 @@ void NashiAdaptor::AddToShelf(const QStringList &paths)
 void NashiAdaptor::ShowWindowPlacer()
 {
     m_app->showWindowPlacer();
+}
+
+void NashiAdaptor::ForegroundWindow(const QString &app, const QString &desktopFile, bool fullScreen)
+{
+    m_app->foreground()->setForeground(app, desktopFile, fullScreen);
 }
 
 FdoApplicationAdaptor::FdoApplicationAdaptor(App *app)

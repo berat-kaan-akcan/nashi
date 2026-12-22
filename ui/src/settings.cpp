@@ -405,6 +405,46 @@ void Settings::setShowShelfOnStartup(bool on)
     Q_EMIT showShelfOnStartupChanged();
 }
 
+bool Settings::pauseFullScreen() const
+{
+    return m_store.value(QStringLiteral("wheel/pauseFullScreen"), true).toBool();
+}
+
+void Settings::setPauseFullScreen(bool on)
+{
+    if (on == pauseFullScreen())
+        return;
+    m_store.setValue(QStringLiteral("wheel/pauseFullScreen"), on);
+    Q_EMIT pauseChanged();
+}
+
+QStringList Settings::pausedApps() const
+{
+    return m_store.value(QStringLiteral("wheel/pausedApps")).toStringList();
+}
+
+bool Settings::addPausedApp(const QString &app)
+{
+    const QString name = app.trimmed();
+    QStringList apps = pausedApps();
+    if (name.isEmpty() || name.size() > 128 || apps.size() >= kMaxPausedApps
+        || apps.contains(name, Qt::CaseInsensitive))
+        return false;
+    apps.append(name);
+    m_store.setValue(QStringLiteral("wheel/pausedApps"), apps);
+    Q_EMIT pauseChanged();
+    return true;
+}
+
+void Settings::removePausedApp(const QString &app)
+{
+    QStringList apps = pausedApps();
+    if (apps.removeAll(app) == 0)
+        return;
+    m_store.setValue(QStringLiteral("wheel/pausedApps"), apps);
+    Q_EMIT pauseChanged();
+}
+
 QStringList Settings::hiddenWheelItems(const QString &mode) const
 {
     return m_store.value(QStringLiteral("wheel/hidden/") + WheelModel::normalizeMode(mode)).toStringList();

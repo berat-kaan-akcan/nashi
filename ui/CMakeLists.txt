@@ -41,6 +41,7 @@ target_sources(nashi_ui PRIVATE
     src/clilocator.cpp         src/clilocator.h
     src/clipboardimport.cpp    src/clipboardimport.h
     src/depsmodel.cpp          src/depsmodel.h
+    src/foregroundwatcher.cpp  src/foregroundwatcher.h
     src/iconprovider.cpp       src/iconprovider.h
     src/inputdclient.cpp       src/inputdclient.h
     src/jobmanager.cpp         src/jobmanager.h
