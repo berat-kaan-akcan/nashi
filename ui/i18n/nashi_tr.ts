@@ -1023,6 +1023,10 @@
         <translation>Görsel boyutu okunamadı</translation>
     </message>
     <message>
+        <source>This size can&apos;t be reached without lowering the resolution. Choose a larger target or Size priority.</source>
+        <translation>Çözünürlük düşürülmeden bu boyuta inilemiyor. Daha büyük bir hedef veya Boyut önceliği&apos;ni seçin.</translation>
+    </message>
+    <message>
         <source>could not read the page count</source>
         <translation>Sayfa sayısı okunamadı</translation>
     </message>
@@ -1434,6 +1438,26 @@
     <message>
         <source>Keep this part</source>
         <translation>Bu kısmı tut</translation>
+    </message>
+    <message>
+        <source>Size priority</source>
+        <translation>Boyut önceliği</translation>
+    </message>
+    <message>
+        <source>Quality priority</source>
+        <translation>Kalite önceliği</translation>
+    </message>
+    <message>
+        <source>The picture keeps its resolution. If the size can&apos;t be reached that way, Nashi says so.</source>
+        <translation>Resmin çözünürlüğü korunur. Boyuta bu şekilde inilemiyorsa Nashi bunu bildirir.</translation>
+    </message>
+    <message>
+        <source>The resolution may go down when lower quality alone is not enough.</source>
+        <translation>Kaliteyi düşürmek yetmezse çözünürlük de düşebilir.</translation>
+    </message>
+    <message>
+        <source>Nashi lowers quality until the file fits. It reports an error if it cannot, and the original stays safe.</source>
+        <translation>Nashi dosya sığana kadar kaliteyi düşürür. Sığdıramazsa hata bildirir, özgün dosyaya dokunulmaz.</translation>
     </message>
     <message>
         <source>Solid</source>
@@ -2004,10 +2028,6 @@
         <translation>% azaltma</translation>
     </message>
     <message>
-        <source>Nashi lowers quality until the file fits, and also shrinks images if needed. It reports an error if it cannot, and the original stays safe.</source>
-        <translation>Nashi dosya sığana kadar kaliteyi düşürür, gerekirse görselleri de küçültür. Sığdıramazsa hata bildirir; orijinal dosya korunur.</translation>
-    </message>
-    <message>
         <source>Adjustments</source>
         <translation>Ayarlar</translation>
     </message>
@@ -2382,6 +2402,18 @@
 <context>
     <name>RecentPage</name>
     <message>
+        <source>Clear the Library list?</source>
+        <translation>Kitaplık listesi temizlensin mi?</translation>
+    </message>
+    <message>
+        <source>Only the list is emptied. Your files stay where they are.</source>
+        <translation>Yalnızca liste boşaltılır. Dosyalarınız yerinde kalır.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>İptal</translation>
+    </message>
+    <message>
         <source>Clear list</source>
         <translation>Listeyi temizle</translation>
     </message>
@@ -2438,8 +2470,8 @@
         <translation>Listeden kaldır</translation>
     </message>
     <message>
-        <source>↑/↓ choose · Space preview · Enter open · double-click open</source>
-        <translation>↑/↓ seç · Boşluk önizle · Enter aç · çift tıkla aç</translation>
+        <source>↑/↓ choose · Space preview · Enter open · Delete remove from list</source>
+        <translation>↑/↓ seç · Boşluk önizle · Enter aç · Delete listeden kaldır</translation>
     </message>
 </context>
 <context>
@@ -2648,6 +2680,38 @@
     <message>
         <source>Play a sound when a job finishes</source>
         <translation>Bir iş bitince ses çal</translation>
+    </message>
+    <message>
+        <source>Pause the wheel</source>
+        <translation>Çarkı duraklat</translation>
+    </message>
+    <message>
+        <source>No wheel over full-screen windows</source>
+        <translation>Tam ekran pencerelerde çark açılmasın</translation>
+    </message>
+    <message>
+        <source>Keeps the wheel out of games and films. File managers are not affected.</source>
+        <translation>Çark oyunlarda ve filmlerde araya girmez. Dosya yöneticileri bundan etkilenmez.</translation>
+    </message>
+    <message>
+        <source>Never show the wheel over these apps:</source>
+        <translation>Şu uygulamalarda çark hiç açılmasın:</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>%1 uygulamasını kaldır</translation>
+    </message>
+    <message>
+        <source>Add an app you used recently. If yours is missing, open it and come back.</source>
+        <translation>Son kullandığınız uygulamalardan ekleyin. Aradığınız yoksa onu açıp buraya dönün.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>%1 uygulamasını ekle</translation>
+    </message>
+    <message>
+        <source>This needs KDE Plasma: only KWin tells Nashi which window is in front.</source>
+        <translation>Bunun için KDE Plasma gerekir: öndeki pencereyi Nashi&apos;ye yalnızca KWin bildirir.</translation>
     </message>
     <message>
         <source>PDF to image</source>
@@ -3109,6 +3173,10 @@
         <translation>Seçili Kitaplık dosyasını önizle</translation>
     </message>
     <message>
+        <source>Remove the chosen file from the Library list</source>
+        <translation>Seçili dosyayı Kitaplık listesinden kaldır</translation>
+    </message>
+    <message>
         <source>Editors</source>
         <translation>Düzenleyiciler</translation>
     </message>
@@ -3540,12 +3608,82 @@ Güzel bir şeyler yapın.</translation>
         <translation>Dosyalar okunuyor…</translation>
     </message>
     <message>
+        <source>Everything for %1 is hidden. Change it in Settings.</source>
+        <translation>%1 için her şey gizlenmiş. Ayarlar&apos;dan değiştirebilirsiniz.</translation>
+    </message>
+    <message>
         <source>Nothing to offer for %1</source>
         <translation>%1 için sunulacak bir şey yok</translation>
     </message>
     <message>
         <source>%1 — click an option</source>
         <translation>%1 — bir seçeneğe tıklayın</translation>
+    </message>
+</context>
+<context>
+    <name>WheelChoices</name>
+    <message>
+        <source>Images</source>
+        <translation>Görseller</translation>
+    </message>
+    <message>
+        <source>Documents</source>
+        <translation>Belgeler</translation>
+    </message>
+    <message>
+        <source>Spreadsheets</source>
+        <translation>Tablolar</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Ses</translation>
+    </message>
+    <message>
+        <source>Video</source>
+        <translation>Video</translation>
+    </message>
+    <message>
+        <source>Archives</source>
+        <translation>Arşivler</translation>
+    </message>
+    <message>
+        <source>Subtitles</source>
+        <translation>Altyazılar</translation>
+    </message>
+    <message>
+        <source>General</source>
+        <translation>Genel</translation>
+    </message>
+</context>
+<context>
+    <name>WheelItemsBox</name>
+    <message>
+        <source>Items on the wheel</source>
+        <translation>Çarktaki öğeler</translation>
+    </message>
+    <message>
+        <source>Convert</source>
+        <translation>Dönüştür</translation>
+    </message>
+    <message>
+        <source>Tools</source>
+        <translation>Araçlar</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>İşlemler</translation>
+    </message>
+    <message>
+        <source>%1 of %2 shown</source>
+        <translation>%1 / %2 görünüyor</translation>
+    </message>
+    <message>
+        <source>Show all</source>
+        <translation>Tümünü göster</translation>
+    </message>
+    <message>
+        <source>Click an item to hide it or show it again. This only changes the drag wheel; the Home page still offers everything.</source>
+        <translation>Bir öğeyi gizlemek veya yeniden göstermek için tıklayın. Bu yalnızca sürükleme çarkını değiştirir; Ana sayfa her şeyi sunmaya devam eder.</translation>
     </message>
 </context>
 <context>

@@ -1026,6 +1026,10 @@
         <translation>Impossible de lire la taille de l’image</translation>
     </message>
     <message>
+        <source>This size can&apos;t be reached without lowering the resolution. Choose a larger target or Size priority.</source>
+        <translation>Impossible d&apos;atteindre cette taille sans réduire la résolution. Choisissez une cible plus grande ou Priorité à la taille.</translation>
+    </message>
+    <message>
         <source>could not read the page count</source>
         <translation>Impossible de lire le nombre de pages</translation>
     </message>
@@ -1442,6 +1446,26 @@
     <message>
         <source>Keep this part</source>
         <translation>Conserver cette partie</translation>
+    </message>
+    <message>
+        <source>Size priority</source>
+        <translation>Priorité à la taille</translation>
+    </message>
+    <message>
+        <source>Quality priority</source>
+        <translation>Priorité à la qualité</translation>
+    </message>
+    <message>
+        <source>The picture keeps its resolution. If the size can&apos;t be reached that way, Nashi says so.</source>
+        <translation>L&apos;image garde sa résolution. Si la taille ne peut pas être atteinte ainsi, Nashi le signale.</translation>
+    </message>
+    <message>
+        <source>The resolution may go down when lower quality alone is not enough.</source>
+        <translation>La résolution peut baisser si réduire la qualité ne suffit pas.</translation>
+    </message>
+    <message>
+        <source>Nashi lowers quality until the file fits. It reports an error if it cannot, and the original stays safe.</source>
+        <translation>Nashi réduit la qualité jusqu&apos;à ce que le fichier tienne. En cas d&apos;échec, une erreur s&apos;affiche et l&apos;original reste intact.</translation>
     </message>
     <message>
         <source>Solid</source>
@@ -2012,10 +2036,6 @@
         <translation>% de réduction</translation>
     </message>
     <message>
-        <source>Nashi lowers quality until the file fits, and also shrinks images if needed. It reports an error if it cannot, and the original stays safe.</source>
-        <translation>Nashi réduit la qualité jusqu’à ce que le fichier tienne, et réduit aussi les images si nécessaire. Si c’est impossible, une erreur s’affiche et l’original reste intact.</translation>
-    </message>
-    <message>
         <source>Adjustments</source>
         <translation>Réglages</translation>
     </message>
@@ -2391,6 +2411,18 @@
 <context>
     <name>RecentPage</name>
     <message>
+        <source>Clear the Library list?</source>
+        <translation>Vider la liste de la bibliothèque ?</translation>
+    </message>
+    <message>
+        <source>Only the list is emptied. Your files stay where they are.</source>
+        <translation>Seule la liste est vidée. Vos fichiers restent à leur place.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
         <source>Clear list</source>
         <translation>Vider la liste</translation>
     </message>
@@ -2447,8 +2479,8 @@
         <translation>Retirer de la liste</translation>
     </message>
     <message>
-        <source>↑/↓ choose · Space preview · Enter open · double-click open</source>
-        <translation>↑/↓ choisir · Espace aperçu · Entrée ouvrir · double-clic ouvrir</translation>
+        <source>↑/↓ choose · Space preview · Enter open · Delete remove from list</source>
+        <translation>↑/↓ choisir · Espace aperçu · Entrée ouvrir · Suppr retirer de la liste</translation>
     </message>
 </context>
 <context>
@@ -2659,6 +2691,38 @@
     <message>
         <source>Play a sound when a job finishes</source>
         <translation>Jouer un son à la fin d’une tâche</translation>
+    </message>
+    <message>
+        <source>Pause the wheel</source>
+        <translation>Mettre la roue en pause</translation>
+    </message>
+    <message>
+        <source>No wheel over full-screen windows</source>
+        <translation>Pas de roue sur les fenêtres en plein écran</translation>
+    </message>
+    <message>
+        <source>Keeps the wheel out of games and films. File managers are not affected.</source>
+        <translation>La roue ne gêne plus les jeux et les films. Les gestionnaires de fichiers ne sont pas concernés.</translation>
+    </message>
+    <message>
+        <source>Never show the wheel over these apps:</source>
+        <translation>Ne jamais afficher la roue sur ces applications :</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Retirer %1</translation>
+    </message>
+    <message>
+        <source>Add an app you used recently. If yours is missing, open it and come back.</source>
+        <translation>Ajoutez une application utilisée récemment. Si la vôtre manque, ouvrez-la puis revenez ici.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>Ajouter %1</translation>
+    </message>
+    <message>
+        <source>This needs KDE Plasma: only KWin tells Nashi which window is in front.</source>
+        <translation>KDE Plasma est nécessaire : seul KWin indique à Nashi quelle fenêtre est au premier plan.</translation>
     </message>
     <message>
         <source>PDF to image</source>
@@ -3120,6 +3184,10 @@
         <translation>Prévisualiser le fichier choisi de la bibliothèque</translation>
     </message>
     <message>
+        <source>Remove the chosen file from the Library list</source>
+        <translation>Retirer le fichier choisi de la liste de la bibliothèque</translation>
+    </message>
+    <message>
         <source>Editors</source>
         <translation>Éditeurs</translation>
     </message>
@@ -3553,12 +3621,82 @@ Créez quelque chose de bien.</translation>
         <translation>Lecture des fichiers…</translation>
     </message>
     <message>
+        <source>Everything for %1 is hidden. Change it in Settings.</source>
+        <translation>Tout est masqué pour %1. Modifiez cela dans les Réglages.</translation>
+    </message>
+    <message>
         <source>Nothing to offer for %1</source>
         <translation>Rien à proposer pour %1</translation>
     </message>
     <message>
         <source>%1 — click an option</source>
         <translation>%1 — cliquez sur une option</translation>
+    </message>
+</context>
+<context>
+    <name>WheelChoices</name>
+    <message>
+        <source>Images</source>
+        <translation>Images</translation>
+    </message>
+    <message>
+        <source>Documents</source>
+        <translation>Documents</translation>
+    </message>
+    <message>
+        <source>Spreadsheets</source>
+        <translation>Feuilles de calcul</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Audio</translation>
+    </message>
+    <message>
+        <source>Video</source>
+        <translation>Vidéo</translation>
+    </message>
+    <message>
+        <source>Archives</source>
+        <translation>Archives</translation>
+    </message>
+    <message>
+        <source>Subtitles</source>
+        <translation>Sous-titres</translation>
+    </message>
+    <message>
+        <source>General</source>
+        <translation>Général</translation>
+    </message>
+</context>
+<context>
+    <name>WheelItemsBox</name>
+    <message>
+        <source>Items on the wheel</source>
+        <translation>Éléments de la roue</translation>
+    </message>
+    <message>
+        <source>Convert</source>
+        <translation>Convertir</translation>
+    </message>
+    <message>
+        <source>Tools</source>
+        <translation>Outils</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>Actions</translation>
+    </message>
+    <message>
+        <source>%1 of %2 shown</source>
+        <translation>%1 sur %2 affichés</translation>
+    </message>
+    <message>
+        <source>Show all</source>
+        <translation>Tout afficher</translation>
+    </message>
+    <message>
+        <source>Click an item to hide it or show it again. This only changes the drag wheel; the Home page still offers everything.</source>
+        <translation>Cliquez sur un élément pour le masquer ou l&apos;afficher. Seule la roue change ; la page d&apos;accueil propose toujours tout.</translation>
     </message>
 </context>
 <context>
