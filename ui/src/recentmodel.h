@@ -16,6 +16,7 @@ class RecentModel : public QAbstractListModel
 
 public:
     enum Roles { PathRole = Qt::UserRole + 1, NameRole, FolderRole, WhenRole, ExistsRole };
+    Q_ENUM(Roles)
     static constexpr int kMaxEntries = 50;
 
     explicit RecentModel(QSettings *store, QObject *parent = nullptr);

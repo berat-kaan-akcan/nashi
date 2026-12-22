@@ -61,7 +61,8 @@ Dialog {
             ["← → ↑ ↓", qsTr("Choose a slice")],
             ["Enter", qsTr("Open the chosen slice or file")],
             ["Esc", qsTr("Close")],
-            ["Space", qsTr("Preview the chosen Library file")]
+            ["Space", qsTr("Preview the chosen Library file")],
+            ["Delete", qsTr("Remove the chosen file from the Library list")]
         ] },
         { title: qsTr("Editors"), rows: [
             ["Space", qsTr("Play or pause")],

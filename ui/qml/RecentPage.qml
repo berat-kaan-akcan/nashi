@@ -31,6 +31,91 @@ Page {
         App.showPreview(path, App.filteredRecentPaths(search.text))
     }
 
+    function rowShown(row) {
+        const index = App.recent.index(row, 0)
+        return matches(App.recent.data(index, RecentModel.NameRole), App.recent.data(index, RecentModel.FolderRole))
+    }
+
+    // Takes the entry off the list; the file stays. The selection stays on its
+    // entry, or moves to the nearest one left when that entry was removed.
+    function removeRow(row) {
+        const hadFocus = list.activeFocus
+        const wasCurrent = row === list.currentIndex
+        App.recent.remove(row)
+        list.forceLayout() // moves currentIndex along now, not with the next frame
+        if (wasCurrent) {
+            let next = row
+            while (next < App.recent.count && !rowShown(next))
+                ++next
+            if (next >= App.recent.count) {
+                next = row - 1
+                while (next >= 0 && !rowShown(next))
+                    --next
+            }
+            list.currentIndex = next
+        }
+        if (hadFocus && App.recent.count > 0)
+            list.forceActiveFocus()
+    }
+
+    Dialog {
+        id: clearDialog
+        objectName: "libraryClearDialog"
+        modal: true
+        focus: true
+        title: qsTr("Clear the Library list?")
+        anchors.centerIn: parent
+        width: Math.min(420, page.width - 56)
+        padding: 22
+        topPadding: 8
+        onOpened: keepButton.forceActiveFocus()
+
+        background: Rectangle {
+            radius: Theme.radiusCard
+            color: Theme.surface
+            border.width: 1
+            border.color: Theme.border
+        }
+        header: Text {
+            text: clearDialog.title
+            padding: 22
+            bottomPadding: 4
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.sizeHeading
+            font.weight: Font.Bold
+            color: Theme.text
+        }
+        contentItem: ColumnLayout {
+            spacing: 16
+            Text {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.sizeBody
+                color: Theme.secondaryText
+                text: qsTr("Only the list is emptied. Your files stay where they are.")
+            }
+            RowLayout {
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                NButton {
+                    id: keepButton
+                    kind: "quiet"
+                    text: qsTr("Cancel")
+                    onClicked: clearDialog.close()
+                }
+                NButton {
+                    objectName: "libraryClearConfirm"
+                    kind: "primary"
+                    text: qsTr("Clear list")
+                    onClicked: {
+                        clearDialog.close()
+                        App.recent.clear()
+                    }
+                }
+            }
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.leftMargin: 28
@@ -47,13 +132,14 @@ Page {
                 subtitle: qsTr("Freshly made and ready for another round.")
             }
             NButton {
+                objectName: "libraryClearButton"
                 Layout.alignment: Qt.AlignBottom
                 compact: true
                 kind: "quiet"
                 iconName: "edit-clear-history"
                 text: qsTr("Clear list")
                 enabled: App.recent.count > 0
-                onClicked: App.recent.clear()
+                onClicked: clearDialog.open()
             }
         }
 
@@ -80,6 +166,7 @@ Page {
 
         ListView {
             id: list
+            objectName: "libraryList"
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: App.recent.count > 0
@@ -227,7 +314,7 @@ Page {
                             kind: "quiet"
                             iconName: "list-remove"
                             Accessible.name: qsTr("Remove from list")
-                            onClicked: App.recent.remove(row.index)
+                            onClicked: page.removeRow(row.index)
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Remove from list")
                         }
@@ -235,6 +322,10 @@ Page {
                 }
             }
 
+            Keys.onDeletePressed: {
+                if (currentItem && currentItem.shown)
+                    page.removeRow(currentIndex)
+            }
             Keys.onSpacePressed: {
                 if (currentItem && currentItem.exists)
                     page.previewPath(currentItem.path)
@@ -248,7 +339,7 @@ Page {
         Text {
             Layout.fillWidth: true
             visible: App.recent.count > 0
-            text: qsTr("↑/↓ choose · Space preview · Enter open · double-click open")
+            text: qsTr("↑/↓ choose · Space preview · Enter open · Delete remove from list")
             font.pixelSize: Theme.sizeTiny
             color: Theme.secondaryText
         }

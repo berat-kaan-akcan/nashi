@@ -378,6 +378,87 @@ private Q_SLOTS:
         QVERIFY(!app->matchesSearch(QString::fromUtf8("ankara"), QString::fromUtf8("İstanbul.pdf"), QString()));
     }
 
+    // Shows the Library page in its own window with three files that exist.
+    void removingFromTheLibraryKeepsAPlaceInTheListAndTheFiles()
+    {
+        g_warnings.clear();
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        RecentModel *recent = app->recent();
+        recent->clear();
+        QStringList files;
+        for (const char *name : {"three.txt", "other.png", "two.txt", "one.txt"}) {
+            files.append(dir.filePath(QString::fromLatin1(name)));
+            QFile f(files.constLast());
+            QVERIFY(f.open(QIODevice::WriteOnly));
+        }
+        for (const QString &f : std::as_const(files))
+            recent->add({f}); // newest first: one, two, other, three
+        const auto name = [&](int row) {
+            return recent->data(recent->index(row, 0), RecentModel::NameRole).toString();
+        };
+        QCOMPARE(name(0), QStringLiteral("one.txt"));
+
+        QQmlComponent component(engine);
+        component.loadFromModule("NashiApp", "RecentPage");
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QQuickWindow window;
+        window.resize(800, 600);
+        std::unique_ptr<QObject> page(component.create());
+        auto *item = qobject_cast<QQuickItem *>(page.get());
+        QVERIFY(item);
+        item->setParentItem(window.contentItem());
+        item->setSize(QSizeF(800, 600));
+        window.show();
+        window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto *list = page->findChild<QQuickItem *>(QStringLiteral("libraryList"));
+        auto *search = page->findChild<QQuickItem *>(QStringLiteral("librarySearch"));
+        QVERIFY(list && search);
+        const auto current = [&] { return name(list->property("currentIndex").toInt()); };
+
+        // Delete moves to the next entry the search shows.
+        search->setProperty("text", QStringLiteral("txt"));
+        list->forceActiveFocus();
+        list->setProperty("currentIndex", 1);
+        QTest::keyClick(&window, Qt::Key_Delete);
+        QCOMPARE(recent->rowCount(), 3);
+        QCOMPARE(current(), QStringLiteral("three.txt"));
+        QVERIFY(list->hasActiveFocus());
+        // At the end it moves back.
+        QTest::keyClick(&window, Qt::Key_Delete);
+        QCOMPARE(current(), QStringLiteral("one.txt"));
+        QVERIFY(list->hasActiveFocus());
+
+        // Removing another entry leaves the selection alone.
+        search->setProperty("text", QString());
+        list->setProperty("currentIndex", 1);
+        QMetaObject::invokeMethod(page.get(), "removeRow", Q_ARG(QVariant, 0));
+        QCOMPARE(current(), QStringLiteral("other.png"));
+
+        // Clearing asks first.
+        auto *clearButton = page->findChild<QObject *>(QStringLiteral("libraryClearButton"));
+        auto *dialog = page->findChild<QObject *>(QStringLiteral("libraryClearDialog"));
+        auto *confirm = page->findChild<QObject *>(QStringLiteral("libraryClearConfirm"));
+        QVERIFY(clearButton && dialog && confirm);
+        QMetaObject::invokeMethod(clearButton, "clicked");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(recent->rowCount(), 1);
+        saveShot(&window, QStringLiteral("library-clear"));
+        QTest::keyClick(&window, Qt::Key_Space); // the focus starts on Cancel
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(recent->rowCount(), 1);
+        QMetaObject::invokeMethod(clearButton, "clicked");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QMetaObject::invokeMethod(confirm, "clicked");
+        QCOMPARE(recent->rowCount(), 0);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        for (const QString &f : std::as_const(files))
+            QVERIFY2(QFile::exists(f), qPrintable(f));
+        item->setParentItem(nullptr);
+        QVERIFY2(g_warnings.isEmpty(), qPrintable(g_warnings.join(QLatin1Char('\n'))));
+    }
+
     void wheelActionsShareAndFloat()
     {
         QTemporaryDir dir;
