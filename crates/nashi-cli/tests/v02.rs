@@ -906,6 +906,25 @@ fn downloaded_videos_are_made_playable_mp4s() {
     let odd = make("odd.avi", &[picture, "-c:v", "huffyuv"]);
     assert_eq!(hash(&fetch(&odd, "video")), hash(&odd));
 
+    // A playlist that names a file on this computer stays text, whatever its
+    // name is: its video must not end up in the download.
+    let private = make("private.ts", &[picture, "-c:v", "libx264"]);
+    let lists = [
+        format!("ffconcat version 1.0\nfile 'file:{}'\n", s(&private)),
+        format!("ffconcat version 1.0\nfile '{}'\n", "private.ts"),
+        format!(
+            "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nfile:{}\n#EXT-X-ENDLIST\n",
+            s(&private)
+        ),
+    ];
+    for (i, text) in lists.iter().enumerate() {
+        for ext in ["mkv", "mp4", "m3u8"] {
+            let list = d.path().join(format!("list{i}.{ext}"));
+            std::fs::write(&list, text).unwrap();
+            assert_eq!(hash(&fetch(&list, "video")), hash(&list), "{text}");
+        }
+    }
+
     // Other kinds are left alone.
     assert_eq!(hash(&fetch(&opus, "audio")), hash(&opus));
 }
