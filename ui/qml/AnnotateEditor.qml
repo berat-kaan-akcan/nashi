@@ -689,7 +689,8 @@ Item {
         }
 
         // Row 2: Colour swatches + Stroke width + Undo / Redo / Clear
-        RowLayout {
+        // Wraps when it does not fit: a row wider than the page would move the picture.
+        Flow {
             Layout.fillWidth: true
             spacing: 8
 
@@ -714,12 +715,6 @@ Item {
                 }
             }
 
-            Rectangle {
-                width: 1
-                height: 20
-                color: Theme.border
-            }
-
             Row {
                 spacing: 4
                 Repeater {
@@ -736,8 +731,6 @@ Item {
                     }
                 }
             }
-
-            Item { Layout.fillWidth: true }
 
             NButton {
                 objectName: "annotateUndoButton"
@@ -761,11 +754,13 @@ Item {
 
             NButton {
                 objectName: "annotateDeleteButton"
-                visible: root.selectedIndex >= 0
                 compact: true
                 kind: "quiet"
                 iconName: "edit-delete"
                 text: qsTr("Delete selected")
+                // Always takes its place: appearing on a click would move the
+                // picture away from the pointer that is about to drag.
+                enabled: root.selectedIndex >= 0
                 onClicked: root.removeSelected()
             }
 

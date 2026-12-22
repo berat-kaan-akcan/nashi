@@ -1155,6 +1155,45 @@ private Q_SLOTS:
         QVERIFY2(g_messages.isEmpty(), qPrintable(g_messages.join(QLatin1Char('\n'))));
     }
 
+    // Selecting a shape shows it can be deleted; the picture must not move for
+    // that, or the shape jumps away from the pointer in the middle of a drag.
+    void selectingAShapeKeepsThePictureInPlace()
+    {
+        g_messages.clear();
+        QQuickWindow *w = openEditor(QStringLiteral("annotateImage"), QStringLiteral("Annotate Image"), photoPath);
+        QVERIFY(w);
+        auto *annotate = w->findChild<QObject *>(QStringLiteral("annotateEditor"));
+        auto *stage = w->findChild<QQuickItem *>(QStringLiteral("annotateStage"));
+        auto *remove = w->findChild<QQuickItem *>(QStringLiteral("annotateDeleteButton"));
+        QVERIFY(annotate && stage && remove);
+        QTRY_COMPARE_WITH_TIMEOUT(w->property("mediaWidth").toInt(), 640, 10000);
+        const int width = w->width();
+        QMetaObject::invokeMethod(annotate, "clearAll");
+        annotate->setProperty("currentTool", QStringLiteral("rect"));
+        for (const int narrow : {width, 680, 560, 460}) {
+            w->setWidth(narrow);
+            annotate->setProperty("selectedIndex", -1);
+            settleLayout(w);
+            const QPointF before = stage->mapToScene(QPointF(0, 0));
+            const double sizeBefore = stage->width();
+            QVERIFY(!remove->isVisible() || !remove->isEnabled());
+            if (annotate->property("items").toList().isEmpty()) {
+                const double scale = stage->width() / annotate->property("canvasWidth").toDouble();
+                drag(w, before + QPointF(100, 40) * scale, before + QPointF(300, 300) * scale);
+            }
+            annotate->setProperty("selectedIndex", 0);
+            settleLayout(w);
+            QVERIFY(remove->isVisible() && remove->isEnabled());
+            const QPointF after = stage->mapToScene(QPointF(0, 0));
+            QVERIFY2(after == before && stage->width() == sizeBefore,
+                     qPrintable(QStringLiteral("%1: %2,%3 -> %4,%5").arg(narrow).arg(before.x()).arg(before.y())
+                                    .arg(after.x()).arg(after.y())));
+        }
+        w->setWidth(width);
+        w->hide();
+        QVERIFY2(g_messages.isEmpty(), qPrintable(g_messages.join(QLatin1Char('\n'))));
+    }
+
     void annotationNumbersCalloutsAndMoving()
     {
         g_messages.clear();
