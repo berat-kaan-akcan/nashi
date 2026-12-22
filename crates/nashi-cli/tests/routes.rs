@@ -117,7 +117,9 @@ fn video_routes() {
     need!("ffmpeg", "ffprobe");
     let d = tempfile::tempdir().unwrap();
     let v = mp4(d.path(), "clip.mp4", 1.0, "161x121"); // odd size on purpose
-    for t in ["mov", "mkv", "webm", "avi", "wmv", "gif", "mp3"] {
+    for t in [
+        "mov", "mkv", "webm", "avi", "wmv", "gif", "mp3", "m4a", "wav", "flac", "ogg",
+    ] {
         let r = convert(t, &[&v]);
         r.ok();
         let out = r.one();
@@ -131,6 +133,44 @@ fn video_routes() {
     r.ok();
     let j = ffprobe_json(&r.one());
     assert_eq!(j["streams"][0]["codec_name"], "h264");
+}
+
+/// Only the sound is kept, for every video container.
+#[test]
+fn sound_of_a_video_is_saved_as_audio() {
+    need!("ffmpeg", "ffprobe");
+    let d = tempfile::tempdir().unwrap();
+    let v = mp4(d.path(), "clip.mp4", 1.0, "160x120");
+    for source in ["mp4", "mov", "mkv", "webm", "avi", "wmv"] {
+        let dir = d.path().join(source);
+        std::fs::create_dir(&dir).unwrap();
+        let input = dir.join(format!("clip.{source}"));
+        if source == "mp4" {
+            std::fs::copy(&v, &input).unwrap();
+        } else {
+            let r = convert(source, &[&v]);
+            r.ok();
+            std::fs::rename(r.one(), &input).unwrap();
+        }
+        for (target, codec) in [
+            ("m4a", "aac"),
+            ("wav", "pcm_s16le"),
+            ("flac", "flac"),
+            ("ogg", "vorbis"),
+        ] {
+            let r = convert(target, &[&input]);
+            r.ok();
+            let j = ffprobe_json(&r.one());
+            let streams = j["streams"].as_array().unwrap();
+            assert_eq!(streams.len(), 1, "{source} -> {target}: {streams:?}");
+            // A codec with more depth than 16 bits decodes to a deeper WAV.
+            let found = streams[0]["codec_name"].as_str().unwrap();
+            assert!(
+                found == codec || (target == "wav" && found.starts_with("pcm_")),
+                "{source} -> {target}: {found}"
+            );
+        }
+    }
 }
 
 #[test]

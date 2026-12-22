@@ -129,7 +129,10 @@ fn wheel_shape() {
         .iter()
         .map(|t| t["id"].as_str().unwrap())
         .collect();
-    assert_eq!(conv, ["mov", "mkv", "webm", "avi", "wmv", "gif", "mp3"]);
+    assert_eq!(
+        conv,
+        ["mov", "mkv", "webm", "avi", "wmv", "gif", "mp3", "m4a", "wav", "flac", "ogg"]
+    );
     for t in v["tools"].as_array().unwrap() {
         assert!(t["title"]["en"].is_string());
         assert!(t["needs_editor"].is_boolean());
