@@ -692,8 +692,7 @@ fn compress(ctx: &Ctx, input: &Input) -> JobResult<Produced> {
     if !found {
         return Err(if keep_resolution {
             JobError::invalid_options(
-                "This size can't be reached without lowering the resolution. \
-                 Choose a larger target or Size priority.",
+                "This size can't be reached without lowering the resolution. Choose a larger target or Size priority.",
             )
         } else {
             super::target_unreachable()

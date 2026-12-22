@@ -94,6 +94,7 @@ const char *const kMessages[] = {
     QT_TRANSLATE_NOOP("EngineMessages", "the spacing and padding leave no room for the images"),
     QT_TRANSLATE_NOOP("EngineMessages", "could not determine image dimensions"),
     QT_TRANSLATE_NOOP("EngineMessages", "could not read the image size"),
+    QT_TRANSLATE_NOOP("EngineMessages", "This size can't be reached without lowering the resolution. Choose a larger target or Size priority."),
     QT_TRANSLATE_NOOP("EngineMessages", "could not read the page count"),
     QT_TRANSLATE_NOOP("EngineMessages", "curl produced no output file"),
     QT_TRANSLATE_NOOP("EngineMessages", "yt-dlp produced no output file"),

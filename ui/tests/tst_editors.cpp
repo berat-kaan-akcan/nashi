@@ -746,6 +746,18 @@ private Q_SLOTS:
         w->setProperty("compressLimitValue", QStringLiteral("100"));
         QCOMPARE(w->property("result").typeId(), QMetaType::QString);
 
+        // Pictures choose what gives way; the engine's default is not sent.
+        const auto *priorityRow = w->findChild<QObject *>(QStringLiteral("compressPriorityRow"));
+        QVERIFY(priorityRow);
+        QVERIFY(priorityRow->property("visible").toBool());
+        w->setProperty("compressLimitValue", QStringLiteral("40"));
+        QVERIFY(!result().contains(QStringLiteral("target_priority")));
+        w->setProperty("compressPriority", QStringLiteral("quality"));
+        QCOMPARE(result().value(QStringLiteral("target_priority")).toString(), QStringLiteral("quality"));
+        w->setProperty("compressLimit", QStringLiteral("none"));
+        QVERIFY(!result().contains(QStringLiteral("target_priority")));
+        QVERIFY(!priorityRow->property("visible").toBool());
+
         // Video offers a height instead of an image size, and nothing carries over.
         app->showOptions(QStringLiteral("compress"), QStringLiteral("Compress"), {videoPath});
         QTRY_VERIFY_WITH_TIMEOUT(w->property("duration").toDouble() > 12.0, 10000);
@@ -755,6 +767,8 @@ private Q_SLOTS:
         QVERIFY(!result().contains(QStringLiteral("percentage")));
         w->setProperty("compressLimit", QStringLiteral("size"));
         w->setProperty("compressLimitValue", QStringLiteral("25"));
+        QCOMPARE(w->property("compressPriority").toString(), QStringLiteral("size"));
+        QVERIFY(!priorityRow->property("visible").toBool());
         saveEditorScreenshots(app, w, QStringLiteral("compress"));
         w->setProperty("compressLimit", QStringLiteral("none"));
         w->setProperty("compressVideoHeight", 720);

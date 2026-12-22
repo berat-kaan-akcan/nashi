@@ -200,6 +200,7 @@ ApplicationWindow {
     property string compressLimit: "none"
     property string compressLimitValue: ""
     property string compressLimitUnit: "MB"
+    property string compressPriority: "size"
 
     property bool syncingRect: false
     property bool syncingTime: false
@@ -270,6 +271,7 @@ ApplicationWindow {
         compressLimit = "none"
         compressLimitValue = ""
         compressLimitUnit = "MB"
+        compressPriority = "size"
         trimSilenceSwitch.checked = false
 
         syncingTime = true
@@ -713,6 +715,8 @@ ApplicationWindow {
                 return qsTr("Enter a percentage between 1 and 99.")
             options.percentage = amount
         }
+        if (compressLimit !== "none" && fileCategory === "image" && compressPriority === "quality")
+            options.target_priority = "quality"
         return options
     }
 
@@ -1815,9 +1819,31 @@ ApplicationWindow {
                         color: Theme.text
                     }
                 }
+                Flow {
+                    objectName: "compressPriorityRow"
+                    Layout.fillWidth: true
+                    visible: win.compressLimit !== "none" && win.fileCategory === "image"
+                    spacing: 6
+                    Repeater {
+                        model: [["size", qsTr("Size priority")], ["quality", qsTr("Quality priority")]]
+                        delegate: Choice {
+                            required property var modelData
+                            objectName: "compressPriority_" + String(modelData[0])
+                            text: String(modelData[1])
+                            on: win.compressPriority === String(modelData[0])
+                            onClicked: win.compressPriority = String(modelData[0])
+                        }
+                    }
+                }
+                Hint {
+                    visible: win.compressLimit !== "none" && win.fileCategory === "image"
+                    text: win.compressPriority === "quality"
+                          ? qsTr("The picture keeps its resolution. If the size can't be reached that way, Nashi says so.")
+                          : qsTr("The resolution may go down when lower quality alone is not enough.")
+                }
                 Hint {
                     visible: win.compressLimit !== "none"
-                    text: qsTr("Nashi lowers quality until the file fits, and also shrinks images if needed. It reports an error if it cannot, and the original stays safe.")
+                    text: qsTr("Nashi lowers quality until the file fits. It reports an error if it cannot, and the original stays safe.")
                 }
             }
 
