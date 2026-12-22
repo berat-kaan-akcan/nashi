@@ -330,7 +330,7 @@ ensure_input_group() {
         warn "group 'input' does not exist on this system; nashi-inputd may not be able to read /dev/input"
         return 0
     fi
-    if id -nG "$user_name" | tr ' ' '\n' | grep -qx input; then
+    if [[ " $(id -nG "$user_name") " == *" input "* ]]; then
         info "User '$user_name' is already in the 'input' group"
         return 0
     fi
