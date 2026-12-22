@@ -187,6 +187,7 @@ fn render_frame(
             let ff = require(deps, "ffmpeg")?;
             let probe = ffprobe(deps, file);
             if let Some(p) = &probe {
+                p.refuse_playlist()?;
                 if !p.has_video && cat != Category::Gif {
                     return Err(JobError::invalid_input("the file has no video stream"));
                 }
@@ -215,9 +216,8 @@ fn render_frame(
                         "error",
                         seek_flag,
                         seek_val,
-                        "-i",
                     ])
-                    .arg_cat("file:", file)
+                    .ff_input(file)
                     .args([
                         "-frames:v",
                         "1",
@@ -272,6 +272,7 @@ fn render_waveform(
     }
     let ff = require(deps, "ffmpeg")?;
     if let Some(p) = ffprobe(deps, file) {
+        p.refuse_playlist()?;
         if !p.has_audio {
             return Err(JobError::invalid_input("the file has no audio stream"));
         }
@@ -283,8 +284,8 @@ fn render_waveform(
         format!("[0:a:0]aformat=channel_layouts=mono,showwavespic=s={w}x{h}:colors={color}");
     let tmp = work.join("waveform.png");
     let out = Cmd::new(ff)
-        .args(["-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i"])
-        .arg_cat("file:", file)
+        .args(["-hide_banner", "-nostdin", "-y", "-loglevel", "error"])
+        .ff_input(file)
         .args([
             "-filter_complex",
             &filter,

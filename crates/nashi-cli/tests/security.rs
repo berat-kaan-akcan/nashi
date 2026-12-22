@@ -473,3 +473,109 @@ fn html_page_loads_only_its_own_folder() {
     // Only the image next to the page.
     assert_eq!(images, 1, "outside file embedded or local image missing");
 }
+
+/// ffmpeg picks the format from the content, so a playlist named .mp4 could
+/// put other files from its folder into the output.
+#[test]
+fn playlists_posing_as_media_are_refused() {
+    need!("ffmpeg", "ffprobe");
+    let d = tempfile::tempdir().unwrap();
+    let real = mp4(d.path(), "private.mp4", 1.0, "64x64");
+    let list = text(
+        d.path(),
+        "list.mp4",
+        "ffconcat version 1.0\nfile private.mp4\n",
+    );
+    let out = d.path().join("out");
+    let refused = |r: Run| {
+        assert_eq!(r.error_codes(), ["invalid_input"], "{}", r.stdout);
+        assert!(r.outputs().is_empty());
+    };
+    refused(convert("mp3", &[&list]));
+    refused(convert("gif", &[&list]));
+    refused(tool_run("compress", &[&list], None));
+    refused(tool_run("joinVideos", &[&real, &list], None));
+    for kind in ["frame", "waveform"] {
+        let r = run(&[
+            "preview",
+            s(&list),
+            "--kind",
+            kind,
+            "--out-dir",
+            s(&out),
+            "--json",
+        ]);
+        assert_eq!(r.code, 1, "{kind}: {}", r.stdout);
+        assert!(r.stdout.contains("invalid_input"), "{kind}: {}", r.stdout);
+    }
+}
+
+/// A media file must not make ffmpeg or ffprobe open a network address.
+#[test]
+fn every_ffmpeg_input_is_kept_off_the_network() {
+    need!("ffmpeg", "ffprobe");
+    let d = tempfile::tempdir().unwrap();
+    let bin = d.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let log = d.path().join("argv.log");
+    let path = std::env::var("PATH").unwrap();
+    for name in ["ffmpeg", "ffprobe"] {
+        let real = std::env::split_paths(&path)
+            .map(|p| p.join(name))
+            .find(|p| p.is_file())
+            .unwrap();
+        let stub = text(
+            &bin,
+            name,
+            &format!(
+                "#!/bin/sh\n{{ printf '%s ' {name} \"$@\"; echo; }} >> '{}'\nexec '{}' \"$@\"\n",
+                log.display(),
+                real.display()
+            ),
+        );
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let path = format!("{}:{path}", bin.display());
+    let env = [("PATH", path.as_str())];
+    let a = mp4(d.path(), "a.mp4", 1.0, "64x64");
+    let b = mp4(d.path(), "b.mp4", 1.0, "64x64");
+    let c = mp4(d.path(), "c.mp4", 1.0, "96x64");
+    let song = wav(d.path(), "s.wav", 1.0);
+    let out = d.path().join("out");
+    run_env(&["convert", "mp3", s(&a), "--json"], &env).ok();
+    tool_run_env("compress", &[&a], None, &env).ok();
+    tool_run_env("joinVideos", &[&a, &b], None, &env).ok();
+    tool_run_env("joinVideos", &[&a, &c], None, &env).ok();
+    tool_run_env("normalizeAudio", &[&song], None, &env).ok();
+    tool_run_env(
+        "removeMetadata",
+        &[&a],
+        Some(r#"{"metadata_set":{"title":"x"}}"#),
+        &env,
+    )
+    .ok();
+    for kind in ["frame", "waveform"] {
+        let args = ["preview", s(&a), "--kind", kind, "--out-dir", s(&out)];
+        assert_eq!(run_env(&args, &env).code, 0);
+    }
+    let calls = std::fs::read_to_string(&log).unwrap();
+    let mut inputs = 0;
+    for call in calls
+        .lines()
+        .filter(|l| l.contains("file:") || l.contains(" -i "))
+    {
+        let allow = "-protocol_whitelist file,pipe,crypto,data";
+        if call.starts_with("ffprobe") {
+            assert!(call.contains(allow), "{call}");
+            inputs += 1;
+            continue;
+        }
+        let parts: Vec<_> = call.split(" -i ").collect();
+        for before in &parts[..parts.len() - 1] {
+            assert!(before.ends_with(allow), "{call}");
+            inputs += 1;
+        }
+    }
+    assert!(inputs >= 12, "{calls}");
+}

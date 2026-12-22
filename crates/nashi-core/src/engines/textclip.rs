@@ -212,7 +212,7 @@ fn b64(s: &str) -> Vec<u8> {
     out
 }
 
-fn unescape_xml(s: &str) -> String {
+pub(super) fn unescape_xml(s: &str) -> String {
     s.replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")

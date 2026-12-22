@@ -172,6 +172,43 @@ fn create_pdf_sizes_pages_from_the_image_resolution() {
 }
 
 #[test]
+fn create_pdf_keeps_every_page_of_a_tiff() {
+    need!("magick", "pdfinfo");
+    let d = tempfile::tempdir().unwrap();
+    // Two scans with resolutions of their own, joined into one file.
+    let scan = |name: &str, size: &str, dpi: &str| {
+        let p = d.path().join(name);
+        tool(
+            "magick",
+            &[
+                "-units",
+                "PixelsPerInch",
+                "-density",
+                dpi,
+                "-size",
+                size,
+                "xc:gray",
+                s(&p),
+            ],
+        );
+        p
+    };
+    let (a, b) = (
+        scan("a.tiff", "200x100", "72"),
+        scan("b.tiff", "300x400", "144"),
+    );
+    let fax = d.path().join("fax.tiff");
+    tool("magick", &[s(&a), s(&b), s(&fax)]);
+    let photo = png(d.path(), "photo.png");
+    let r = tool_run("createPDF", &[&fax, &photo], None);
+    r.ok();
+    let sizes = page_sizes(&r.one());
+    assert_eq!(sizes.len(), 3, "{sizes:?}");
+    assert!(sizes[0].starts_with("200 x 100"), "{sizes:?}");
+    assert!(sizes[1].starts_with("150 x 200"), "{sizes:?}");
+}
+
+#[test]
 fn remove_metadata_image_exiftool() {
     need!("magick", "exiftool");
     let d = tempfile::tempdir().unwrap();

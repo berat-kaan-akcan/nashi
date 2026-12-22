@@ -1173,3 +1173,54 @@ fn pdf_to_image_uses_the_requested_resolution() {
     ]);
     assert_eq!(r.error_codes(), ["invalid_options"]);
 }
+
+/// iPhone videos keep their place, camera and date in com.apple.quicktime.* tags.
+#[test]
+fn video_tools_keep_apple_location() {
+    need!("ffmpeg", "ffprobe");
+    let d = tempfile::tempdir().unwrap();
+    let mov = d.path().join("phone.mov");
+    let key = "com.apple.quicktime.location.ISO6709";
+    tool(
+        "ffmpeg",
+        &[
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=d=2:s=64x64",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=2",
+            "-c:v",
+            "libx264",
+            "-metadata",
+            &format!("{key}=+41.0+029.0/"),
+            "-movflags",
+            "use_metadata_tags",
+            s(&mov),
+        ],
+    );
+    for (id, options) in [
+        ("trimVideo", r#"{"start":0,"end":1}"#),
+        ("cropVideo", r#"{"rect":{"x":0,"y":0,"w":32,"h":32}}"#),
+        ("changeVideoSpeed", r#"{"speed":2}"#),
+        ("muteVideo", "{}"),
+        ("redactVideo", r#"{"rects":[{"x":0,"y":0,"w":16,"h":16}]}"#),
+        ("compress", "{}"),
+    ] {
+        let r = tool_run(id, &[&mov], Some(options));
+        r.ok();
+        assert_eq!(
+            format_tag(&r.one(), key).as_deref(),
+            Some("+41.0+029.0/"),
+            "{id}"
+        );
+    }
+    let r = tool_run("removeMetadata", &[&mov], None);
+    r.ok();
+    assert_eq!(format_tag(&r.one(), key), None);
+}

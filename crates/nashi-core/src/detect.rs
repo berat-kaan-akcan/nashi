@@ -257,9 +257,24 @@ pub struct Probe {
     pub ogg_stream_tags: bool,
     /// Apple devices store location and camera details as com.apple.quicktime.* tags.
     pub quicktime_keys: bool,
+    /// A list that makes ffmpeg read other files, not media itself.
+    pub playlist: bool,
     /// `codec:width:height:pix_fmt:fps` of the first video stream and
     /// `codec:rate:channels` of the first audio stream (join compatibility).
     pub signature: String,
+}
+
+impl Probe {
+    /// ffmpeg goes by content, so a playlist named `.mp4` would otherwise put
+    /// other local files into the output.
+    pub fn refuse_playlist(&self) -> crate::events::JobResult<()> {
+        if self.playlist {
+            return Err(crate::events::JobError::invalid_input(
+                "This file is a playlist, not a media file.",
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Read `(width, height)` directly from a PNG file's 24-byte IHDR header.
@@ -321,17 +336,18 @@ pub fn ffprobe(deps: &Deps, path: &Path) -> Option<Probe> {
     arg.push(path.as_os_str());
     let mut cmd = std::process::Command::new(ff);
     // Warnings are read only to learn whether the duration is a guess.
-    cmd.args([
-        "-v",
-        "warning",
-        "-print_format",
-        "json",
-        "-show_format",
-        "-show_streams",
-    ])
-    .arg(arg)
-    .stdin(std::process::Stdio::null())
-    .env("LC_ALL", "C.UTF-8");
+    cmd.args(crate::process::FF_LOCAL_ONLY)
+        .args([
+            "-v",
+            "warning",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+        ])
+        .arg(arg)
+        .stdin(std::process::Stdio::null())
+        .env("LC_ALL", "C.UTF-8");
     crate::process::die_with_parent(&mut cmd);
     let out = cmd.output().ok()?;
     if !out.status.success() {
@@ -353,6 +369,10 @@ pub fn ffprobe(deps: &Deps, path: &Path) -> Option<Probe> {
     p.quicktime_keys = v["format"]["tags"]
         .as_object()
         .is_some_and(|t| t.keys().any(|k| k.starts_with("com.apple.quicktime.")));
+    p.playlist = v["format"]["format_name"].as_str().is_some_and(|n| {
+        n.split(',')
+            .any(|n| ["concat", "hls", "dash", "imf", "sdp", "rtsp"].contains(&n))
+    });
     let is_ogg = v["format"]["format_name"]
         .as_str()
         .is_some_and(|n| n.split(',').any(|n| n == "ogg"));
@@ -433,7 +453,9 @@ fn measured_duration(deps: &Deps, path: &Path) -> Option<f64> {
     let mut arg = std::ffi::OsString::from("file:");
     arg.push(path.as_os_str());
     let mut cmd = std::process::Command::new(ff);
-    cmd.args(["-hide_banner", "-nostdin", "-loglevel", "error", "-i"])
+    cmd.args(["-hide_banner", "-nostdin", "-loglevel", "error"])
+        .args(crate::process::FF_LOCAL_ONLY)
+        .arg("-i")
         .arg(arg)
         .args(["-map", "0", "-c", "copy", "-f", "null", "-"])
         .args(["-progress", "pipe:1", "-nostats"])

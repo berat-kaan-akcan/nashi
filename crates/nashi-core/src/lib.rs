@@ -14,6 +14,7 @@ pub mod preview;
 pub mod process;
 pub mod secret;
 pub mod suggest;
+pub mod textenc;
 
 pub use catalog::Category;
 pub use deps::Deps;

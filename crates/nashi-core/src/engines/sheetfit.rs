@@ -23,27 +23,27 @@ const DEFAULT_MARGIN: f64 = 56.7;
 const MAX_COLS: u64 = 16_384;
 
 /// One XML tag: its byte range and text (`<name attr="…" …>`).
-struct Tag<'a> {
-    start: usize,
-    end: usize,
-    text: &'a str,
+pub(super) struct Tag<'a> {
+    pub start: usize,
+    pub end: usize,
+    pub text: &'a str,
 }
 
 impl<'a> Tag<'a> {
-    fn name(&self) -> &'a str {
+    pub fn name(&self) -> &'a str {
         let t = self.text.trim_start_matches('<').trim_start_matches('/');
         let n = t
             .find(|c: char| c.is_whitespace() || c == '>' || c == '/')
             .unwrap_or(t.len());
         &t[..n]
     }
-    fn is_close(&self) -> bool {
+    pub fn is_close(&self) -> bool {
         self.text.starts_with("</")
     }
-    fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.text.ends_with("/>")
     }
-    fn attr(&self, name: &str) -> Option<&'a str> {
+    pub fn attr(&self, name: &str) -> Option<&'a str> {
         attr(self.text, name)
     }
 }
@@ -65,7 +65,7 @@ fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// All element tags in order (comments, declarations and text skipped).
-fn tags(xml: &str) -> Vec<Tag<'_>> {
+pub(super) fn tags(xml: &str) -> Vec<Tag<'_>> {
     let b = xml.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;

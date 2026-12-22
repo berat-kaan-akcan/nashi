@@ -1,6 +1,7 @@
 //! Conversion and tool engines, dispatched by category.
 
 pub mod archive;
+pub mod delimited;
 pub mod epub;
 pub mod htmlsafe;
 pub mod image;
@@ -10,6 +11,7 @@ pub mod office;
 pub mod pagedoc;
 pub mod pdf;
 pub mod sheetfit;
+pub mod sheets;
 pub mod subtitle;
 pub mod textclip;
 pub mod zipw;

@@ -2,7 +2,7 @@
 
 mod common;
 use common::*;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn sniff_is(p: &Path, magic: &[u8], offset: usize) {
@@ -588,4 +588,190 @@ fn html_to_pdf() {
         assert!(txt.contains("Hello page"), "{txt}");
         assert!(!txt.contains("SCRIPTED"), "script ran: {txt}");
     }
+}
+
+/// A flat ODS workbook with one text cell per sheet (`None`: empty sheet).
+fn workbook(dir: &Path, name: &str, sheets: &[(&str, Option<&str>)]) -> PathBuf {
+    let mut xml = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8"?><office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2" office:mimetype="application/vnd.oasis.opendocument.spreadsheet"><office:body><office:spreadsheet>"#,
+    );
+    for (sheet, cell) in sheets {
+        xml.push_str(&format!(r#"<table:table table:name="{sheet}">"#));
+        if let Some(c) = cell {
+            xml.push_str(&format!(
+                r#"<table:table-row><table:table-cell office:value-type="string"><text:p>{c}</text:p></table:table-cell></table:table-row>"#
+            ));
+        }
+        xml.push_str("</table:table>");
+    }
+    xml.push_str("</office:spreadsheet></office:body></office:document>");
+    let flat = text(dir, "book.fods", &xml);
+    let profile = dir.join("lo-profile");
+    let ext = name.rsplit('.').next().unwrap();
+    tool(
+        "soffice",
+        &[
+            &format!("-env:UserInstallation=file://{}", s(&profile)),
+            "--headless",
+            "--convert-to",
+            ext,
+            "--outdir",
+            s(dir),
+            s(&flat),
+        ],
+    );
+    std::fs::remove_dir_all(profile).unwrap();
+    std::fs::remove_file(flat).unwrap();
+    let p = dir.join(name);
+    std::fs::rename(dir.join(format!("book.{ext}")), &p).unwrap();
+    p
+}
+
+fn read(p: &Path) -> String {
+    std::fs::read_to_string(p).unwrap()
+}
+
+#[test]
+fn every_filled_sheet_becomes_a_csv() {
+    need!("soffice");
+    let d = tempfile::tempdir().unwrap();
+    let book = workbook(
+        d.path(),
+        "fruit.xlsx",
+        &[
+            ("Boş", None),
+            ("Zam", Some("elma")),
+            ("Ağaç", Some("armut")),
+        ],
+    );
+    let r = convert("csv", &[&book]);
+    r.ok();
+    let dir = r.one();
+    assert_eq!(dir, d.path().join("fruit-sheets"));
+    let names: Vec<_> = walk(&dir)
+        .iter()
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names.len(), 2, "{names:?}");
+    assert_eq!(read(&dir.join("fruit-Zam.csv")), "elma\n");
+    assert_eq!(read(&dir.join("fruit-Ağaç.csv")), "armut\n");
+    assert_no_temp(d.path());
+}
+
+#[test]
+fn a_workbook_with_one_filled_sheet_is_one_csv() {
+    need!("soffice");
+    let d = tempfile::tempdir().unwrap();
+    let book = workbook(
+        d.path(),
+        "one.xlsx",
+        &[("Empty", None), ("Data", Some("elma"))],
+    );
+    let r = convert("tsv", &[&book]);
+    r.ok();
+    assert_eq!(r.one(), d.path().join("one.tsv"));
+    assert_eq!(read(&r.one()), "elma\n");
+}
+
+/// LibreOffice builds file names from sheet names, so these would fail the
+/// export or leave its folder.
+#[test]
+fn sheet_names_cannot_choose_the_path() {
+    need!("soffice");
+    let d = tempfile::tempdir().unwrap();
+    let book = workbook(
+        d.path(),
+        "odd.ods",
+        &[
+            ("x/../../../evil", Some("one")),
+            ("a%2Fb", Some("two")),
+            ("R&amp;D", Some("three")),
+        ],
+    );
+    let r = convert("csv", &[&book]);
+    r.ok();
+    let dir = r.one();
+    let mut texts: Vec<_> = walk(&dir).iter().map(|p| read(p)).collect();
+    texts.sort();
+    assert_eq!(texts, ["one\n", "three\n", "two\n"]);
+    assert_eq!(read(&dir.join("odd-a%2Fb.csv")), "two\n");
+    assert_eq!(read(&dir.join("odd-R&D.csv")), "three\n");
+    // Only the workbook and the output folder.
+    assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 2);
+}
+
+#[test]
+fn csv_that_is_not_utf8_keeps_its_letters() {
+    need!("soffice");
+    let d = tempfile::tempdir().unwrap();
+    let expected = "ad\tşehir\nÇağrı\tİzmir\n";
+    let turkish = d.path().join("cp1254.csv");
+    std::fs::write(&turkish, b"ad,\xfeehir\n\xc7a\xf0r\xfd,\xddzmir\n").unwrap();
+    let utf16 = d.path().join("utf16.csv");
+    let mut bytes = vec![0xff, 0xfe];
+    bytes.extend(
+        "ad,şehir\nÇağrı,İzmir\n"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes),
+    );
+    std::fs::write(&utf16, bytes).unwrap();
+    for input in [&turkish, &utf16] {
+        let before = hash(input);
+        let r = convert("tsv", &[input]);
+        r.ok();
+        assert_eq!(read(&r.one()), expected, "{}", input.display());
+        assert_eq!(hash(input), before);
+    }
+}
+
+/// Turkish and most European Excel versions separate CSV with semicolons,
+/// because the comma is their decimal mark.
+#[test]
+fn semicolon_csv_keeps_its_columns() {
+    need!("soffice");
+    let d = tempfile::tempdir().unwrap();
+    let c = text(
+        d.path(),
+        "tr.csv",
+        "ad;fiyat;tarih\nelma;1,5;3.12.2026\narmut;1.234,50;4.5\n",
+    );
+    // Between text formats nothing but the separator changes.
+    let r = convert("tsv", &[&c]);
+    r.ok();
+    assert_eq!(
+        read(&r.one()),
+        "ad\tfiyat\ttarih\nelma\t1,5\t3.12.2026\narmut\t1.234,50\t4.5\n"
+    );
+    // In a workbook the prices are numbers, and nothing else turns into a date.
+    let r = convert("xlsx", &[&c]);
+    r.ok();
+    let r = convert("tsv", &[&r.one()]);
+    r.ok();
+    assert_eq!(
+        read(&r.one()),
+        "ad\tfiyat\ttarih\nelma\t1.5\t3.12.2026\narmut\t1234.5\t4.5\n"
+    );
+}
+
+#[test]
+fn text_that_is_not_utf8_keeps_its_letters() {
+    need!("soffice", "pdftotext");
+    let d = tempfile::tempdir().unwrap();
+    for name in ["note.txt", "readme.md"] {
+        let input = d.path().join(name);
+        std::fs::write(&input, b"\xc7a\xf0r\xfd \xfe\xfd\xfe\n").unwrap();
+        let before = hash(&input);
+        let r = convert("pdf", &[&input]);
+        r.ok();
+        let out = Command::new("pdftotext")
+            .args([s(&r.one()), "-"])
+            .output()
+            .unwrap();
+        let shown = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(shown.contains("Çağrı şış"), "{name}: {shown}");
+        assert_eq!(hash(&input), before);
+    }
+    let r = convert("md", &[&d.path().join("note.txt")]);
+    r.ok();
+    assert_eq!(read(&r.one()), "Çağrı şış\n");
 }

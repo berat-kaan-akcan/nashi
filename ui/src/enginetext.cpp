@@ -75,6 +75,7 @@ const char *const kMessages[] = {
     QT_TRANSLATE_NOOP("EngineMessages", "the file has no video stream"),
     QT_TRANSLATE_NOOP("EngineMessages", "the archive is empty"),
     QT_TRANSLATE_NOOP("EngineMessages", "This archive is password protected."),
+    QT_TRANSLATE_NOOP("EngineMessages", "This file is a playlist, not a media file."),
     QT_TRANSLATE_NOOP("EngineMessages", "The password is incorrect, or the archive is damaged."),
     QT_TRANSLATE_NOOP("EngineMessages", "This PDF is password protected."),
     QT_TRANSLATE_NOOP("EngineMessages", "The password is incorrect."),

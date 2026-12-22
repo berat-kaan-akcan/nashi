@@ -20,6 +20,9 @@ fn flag() -> &'static Arc<AtomicBool> {
     F.get_or_init(|| Arc::new(AtomicBool::new(false)))
 }
 
+/// Protocols ffmpeg and ffprobe may use to read an input: local ones only.
+pub const FF_LOCAL_ONLY: [&str; 2] = ["-protocol_whitelist", "file,pipe,crypto,data"];
+
 /// Install SIGINT/SIGTERM handlers that request cancellation.
 pub fn install_signal_handlers() -> std::io::Result<()> {
     for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
@@ -102,6 +105,12 @@ impl Cmd {
         let mut s = OsString::from(prefix);
         s.push(p.as_os_str());
         self.arg(s)
+    }
+
+    /// An ffmpeg input that cannot reach the network, whatever the file refers to.
+    /// ffmpeg applies the list only to the next `-i`, so every input needs it.
+    pub fn ff_input(self, p: &Path) -> Cmd {
+        self.args(FF_LOCAL_ONLY).arg("-i").arg_cat("file:", p)
     }
 
     pub fn env(mut self, k: &str, v: impl AsRef<OsStr>) -> Cmd {

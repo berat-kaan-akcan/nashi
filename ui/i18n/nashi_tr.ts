@@ -947,6 +947,10 @@
         <translation>Bu arşiv parola korumalı.</translation>
     </message>
     <message>
+        <source>This file is a playlist, not a media file.</source>
+        <translation>Bu dosya bir oynatma listesi, medya dosyası değil.</translation>
+    </message>
+    <message>
         <source>The password is incorrect, or the archive is damaged.</source>
         <translation>Parola yanlış ya da arşiv bozuk.</translation>
     </message>

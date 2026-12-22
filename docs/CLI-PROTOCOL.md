@@ -87,6 +87,7 @@ One JSON object per line on **stdout**; nothing else is printed to stdout. Diagn
 - Multi-input tools (merge, join, collage, createPDF) use `index: null` and `input: null` for the combined output.
 - Error codes: `unsupported_route`, `missing_dependency`, `tool_failed`, `invalid_input`, `invalid_options`, `io`, `cancelled`, `password_required`.
 - A PDF with no extractable text (a scan) converted to `txt`, `md` or `epub` is `invalid_input`; no output file is produced.
+- A playlist (`ffconcat`, HLS, DASH…) named like a media file is `invalid_input`: ffmpeg would otherwise read the other files it lists. ffmpeg and ffprobe inputs are limited to local protocols.
 - On SIGTERM/SIGINT: kill child processes, delete temp files, emit `done` with `"cancelled": true`, exit 130.
 
 ## Passwords (archives and PDFs)
@@ -101,7 +102,7 @@ One JSON object per line on **stdout**; nothing else is printed to stdout. Diagn
 
 - Default directory: the input's directory. `--out-dir` overrides (created if missing).
 - Name: `stem.target` → if taken, `stem (1).target`, `stem (2).target`, … Never overwrite.
-- Tools keep the extension and add a suffix: `stem-compressed.ext`, `stem-clean.ext` (metadata), `stem-muted.mp4`, `stem-normalized.mp3`; multi-output tools create a folder `stem-pages/`, `stem-snapshots/`, `stem-extracted/`; combined outputs: `merged.pdf`, `joined.mp4`, `collage.png`, `images.pdf` in the first input's directory.
+- Tools keep the extension and add a suffix: `stem-compressed.ext`, `stem-clean.ext` (metadata), `stem-muted.mp4`, `stem-normalized.mp3`; multi-output tools create a folder `stem-pages/`, `stem-snapshots/`, `stem-extracted/`; a workbook with several filled sheets becomes `stem-sheets/stem-<sheet>.csv` (or `.tsv`), with one filled sheet it is just `stem.csv`; combined outputs: `merged.pdf`, `joined.mp4`, `collage.png`, `images.pdf` in the first input's directory.
 - Write to `.<name>.nashi-tmp` in the destination directory, then rename atomically.
 
 ## `--options` JSON

@@ -179,8 +179,8 @@ pub(crate) fn decode_source(
             let ff = require(deps, "ffmpeg")?;
             let out = work.join("decoded.png");
             Cmd::new(ff)
-                .args(["-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i"])
-                .arg_cat("file:", path)
+                .args(["-hide_banner", "-nostdin", "-y", "-loglevel", "error"])
+                .ff_input(path)
                 .args(["-frames:v", "1", "-c:v", "png", "-f", "image2pipe"])
                 .arg_cat("file:", &out)
                 .run_ok()?;
@@ -253,8 +253,8 @@ fn write_as(
                 enc.extend(["-crf".to_string(), crf.to_string()]);
             }
             Cmd::new(ff)
-                .args(["-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i"])
-                .arg_cat("file:", &source)
+                .args(["-hide_banner", "-nostdin", "-y", "-loglevel", "error"])
+                .ff_input(&source)
                 .args(["-frames:v", "1"])
                 .args(enc)
                 .arg_cat("file:", staged.path())
@@ -967,7 +967,8 @@ pub fn create_pdf(ctx: &Ctx, inputs: &[Input], out_dir: &Path) -> JobResult<Path
     let mut cmd = magick(ctx.deps, &work)?;
     for i in inputs {
         let (src, ext) = readable_source(ctx, i, &work)?;
-        cmd = cmd.arg(ispec(&work, &src, &ext, true)?);
+        // A TIFF can be a whole scanned or faxed document: every page counts.
+        cmd = cmd.arg(ispec(&work, &src, &ext, ext != "tiff")?);
     }
     // One pixel is one point unless the image states a square resolution, so a
     // 300 DPI A4 scan becomes an A4 page. A resolution that would give a page

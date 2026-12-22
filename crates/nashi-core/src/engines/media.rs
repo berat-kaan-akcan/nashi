@@ -265,12 +265,24 @@ fn run(ctx: &Ctx, cmd: Cmd, duration: Option<f64>, msg: &str) -> JobResult<()> {
     Ok(())
 }
 
-fn probe(ctx: &Ctx, input: &Input) -> Probe {
-    ffprobe(ctx.deps, &input.path).unwrap_or(Probe {
+fn probe(ctx: &Ctx, input: &Input) -> JobResult<Probe> {
+    let p = ffprobe(ctx.deps, &input.path).unwrap_or(Probe {
         has_audio: true,
         has_video: matches!(input.category(), Category::Video | Category::Gif),
         ..Default::default()
-    })
+    });
+    p.refuse_playlist()?;
+    Ok(p)
+}
+
+/// The MP4 and MOV muxers write the location, camera and date of an iPhone
+/// video only when asked to.
+fn apple_tags(p: &Probe, ext: &str) -> &'static [&'static str] {
+    if p.quicktime_keys && matches!(ext, "mp4" | "mov") {
+        &["-movflags", "+use_metadata_tags"]
+    } else {
+        &[]
+    }
 }
 
 fn out(path: &Path) -> OsString {
@@ -324,9 +336,9 @@ pub fn convert(ctx: &Ctx, input: &Input, target: &str) -> JobResult<PathBuf> {
             ))
         }
     };
-    let p = probe(ctx, input);
+    let p = probe(ctx, input)?;
     let staged = input.stage("", target)?;
-    let mut cmd = ffmpeg(ctx)?.arg("-i").arg_cat("file:", &input.path);
+    let mut cmd = ffmpeg(ctx)?.ff_input(&input.path);
     let tcat = category_of(target);
     let strip = o.strip_metadata == Some(true);
     if strip {
@@ -386,8 +398,8 @@ pub fn convert(ctx: &Ctx, input: &Input, target: &str) -> JobResult<PathBuf> {
                 cmd = cmd.args(["-map_metadata", "0"]);
             }
             // MP4 and MOV write only a fixed tag list unless asked for the source's own keys.
-            if !strip && p.quicktime_keys && matches!(target, "mp4" | "mov") {
-                cmd = cmd.args(["-movflags", "+use_metadata_tags"]);
+            if !strip {
+                cmd = cmd.args(apple_tags(&p, target));
             }
         }
         _ => {
@@ -500,7 +512,7 @@ fn known_duration(p: &Probe) -> JobResult<f64> {
 fn compress_video(ctx: &Ctx, input: &Input, p: &Probe, target: Option<u64>) -> JobResult<Produced> {
     let o = ctx.opts;
     let ext = input.ext().to_string();
-    let source = || ffmpeg(ctx).map(|c| c.arg("-i").arg_cat("file:", &input.path));
+    let source = || ffmpeg(ctx).map(|c| c.ff_input(&input.path));
     let fitted = |crf: Option<u32>| -> Vec<String> {
         let mut v = video_codec(&ext, crf);
         limit_height(&mut v, o.max_height);
@@ -525,6 +537,7 @@ fn compress_video(ctx: &Ctx, input: &Input, p: &Probe, target: Option<u64>) -> J
             .args(fitted(Some(o.crf.unwrap_or(26))))
             .args(["-map", "0:v:0", "-map", "0:a?"])
             .args(audio_args(if ext == "webm" { 96 } else { 128 }))
+            .args(apple_tags(p, &ext))
             .args(["-f", muxer(&ext)])
             .arg(out(staged.path()));
         run(ctx, cmd, p.duration, "Compressing")?;
@@ -571,7 +584,10 @@ fn compress_video(ctx: &Ctx, input: &Input, p: &Probe, target: Option<u64>) -> J
         if p.has_audio {
             second = second.args(audio_args(audio_kbps));
         }
-        let second = second.args(["-f", muxer(&ext)]).arg(out(staged.path()));
+        let second = second
+            .args(apple_tags(p, &ext))
+            .args(["-f", muxer(&ext)])
+            .arg(out(staged.path()));
         run(ctx, second, p.duration, "Compressing (second pass)")?;
         if std::fs::metadata(staged.path())?.len() <= target {
             drop(work);
@@ -584,13 +600,7 @@ fn compress_video(ctx: &Ctx, input: &Input, p: &Probe, target: Option<u64>) -> J
 fn compress_audio(ctx: &Ctx, input: &Input, p: &Probe, target: Option<u64>) -> JobResult<Produced> {
     let o = ctx.opts;
     let ext = input.ext();
-    let source = || {
-        ffmpeg(ctx).map(|c| {
-            c.arg("-i")
-                .arg_cat("file:", &input.path)
-                .args(["-vn", "-map", "0:a:0"])
-        })
-    };
+    let source = || ffmpeg(ctx).map(|c| c.ff_input(&input.path).args(["-vn", "-map", "0:a:0"]));
     let at_bitrate = |ext: &str, kbps: u32| -> Vec<String> {
         let codec = match ext {
             "mp3" => "libmp3lame",
@@ -668,10 +678,10 @@ fn compress_audio(ctx: &Ctx, input: &Input, p: &Probe, target: Option<u64>) -> J
 pub fn tool(ctx: &Ctx, tool: &str, input: &Input) -> JobResult<Produced> {
     let o = ctx.opts;
     let ext = input.ext().to_string();
-    let p = probe(ctx, input);
+    let p = probe(ctx, input)?;
     let is_video = input.category() == Category::Video;
     let cover = |input: u8| cover_args(&p, &ext, o.strip_metadata == Some(true), input);
-    let ffin = |c: Cmd| c.arg("-i").arg_cat("file:", &input.path);
+    let ffin = |c: Cmd| c.ff_input(&input.path);
     // Encoder args to re-encode into the same container.
     let reencode = |vf: Option<String>, af: Option<String>, cover_input: u8| -> Vec<String> {
         let mut a: Vec<String> = Vec::new();
@@ -705,7 +715,10 @@ pub fn tool(ctx: &Ctx, tool: &str, input: &Input) -> JobResult<Produced> {
         a
     };
     let finish = |cmd: Cmd, staged: Staged, dur: Option<f64>, msg: &str| -> JobResult<Produced> {
-        let cmd = cmd.args(["-f", muxer(&ext)]).arg(out(staged.path()));
+        let cmd = cmd
+            .args(apple_tags(&p, &ext))
+            .args(["-f", muxer(&ext)])
+            .arg(out(staged.path()));
         run(ctx, cmd, dur, msg)?;
         Ok(staged.commit()?.into())
     };
@@ -759,8 +772,7 @@ pub fn tool(ctx: &Ctx, tool: &str, input: &Input) -> JobResult<Produced> {
             ctx.progress(None, "Measuring loudness");
             let measured = ffmpeg(ctx)?
                 .args(["-loglevel", "info"])
-                .arg("-i")
-                .arg_cat("file:", &input.path)
+                .ff_input(&input.path)
                 .args(["-vn", "-map", "0:a:0", "-af"])
                 .arg(format!("{filter}:print_format=json"))
                 .args(["-f", "null", "-"])
@@ -1124,8 +1136,8 @@ pub fn tool(ctx: &Ctx, tool: &str, input: &Input) -> JobResult<Produced> {
             std::fs::write(&list_path, list)?;
             let total: f64 = kept.iter().map(|c| bounds[c + 1] - bounds[*c]).sum();
             let cmd = ffmpeg(ctx)?
-                .args(["-f", "concat", "-safe", "1", "-i"])
-                .arg(&list_path)
+                .args(["-f", "concat", "-safe", "1"])
+                .ff_input(&list_path)
                 .args(["-map", "0", "-c", "copy", "-t", &format!("{total:.3}")])
                 .args(["-f", muxer(&ext)])
                 .arg(out(staged.path()));
@@ -1169,16 +1181,12 @@ pub fn edit_tags(
     remove: &[String],
 ) -> JobResult<Produced> {
     let ext = input.ext();
-    let p = probe(ctx, input);
+    let p = probe(ctx, input)?;
     let staged = input.stage("-metadata", ext)?;
-    let mut cmd = ffmpeg(ctx)?.arg("-i").arg_cat("file:", &input.path).args([
-        "-map",
-        "0",
-        "-c",
-        "copy",
-        "-map_metadata",
-        "0",
-    ]);
+    let mut cmd =
+        ffmpeg(ctx)?
+            .ff_input(&input.path)
+            .args(["-map", "0", "-c", "copy", "-map_metadata", "0"]);
     for (key, value) in set {
         cmd = cmd.arg("-metadata").arg(format!("{key}={value}"));
     }
@@ -1268,7 +1276,10 @@ fn concat_escape(p: &Path) -> String {
 /// otherwise re-encode through the concat filter.
 pub fn join(ctx: &Ctx, inputs: &[Input], out_dir: &Path) -> JobResult<PathBuf> {
     let ext = inputs[0].ext().to_string();
-    let probes: Vec<Probe> = inputs.iter().map(|i| probe(ctx, i)).collect();
+    let probes: Vec<Probe> = inputs
+        .iter()
+        .map(|i| probe(ctx, i))
+        .collect::<JobResult<_>>()?;
     let total: Option<f64> = probes.iter().map(|p| p.duration).sum();
     let list_safe = inputs
         .iter()
@@ -1290,8 +1301,8 @@ pub fn join(ctx: &Ctx, inputs: &[Input], out_dir: &Path) -> JobResult<PathBuf> {
         }
         drop(f);
         cmd = cmd
-            .args(["-f", "concat", "-safe", "0", "-i"])
-            .arg(&list)
+            .args(["-f", "concat", "-safe", "0"])
+            .ff_input(&list)
             .args(["-map", "0", "-c", "copy"]);
     } else {
         let all_audio = probes.iter().all(|p| p.has_audio);
@@ -1305,7 +1316,7 @@ pub fn join(ctx: &Ctx, inputs: &[Input], out_dir: &Path) -> JobResult<PathBuf> {
         );
         let mut graph = String::new();
         for (n, i) in inputs.iter().enumerate() {
-            cmd = cmd.arg("-i").arg(out(&i.path));
+            cmd = cmd.ff_input(&i.path);
             graph.push_str(&format!(
                 "[{n}:v:0]scale='iw*sar':ih,setsar=1,scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v{n}];"
             ));

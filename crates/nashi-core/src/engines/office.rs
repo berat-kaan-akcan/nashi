@@ -6,12 +6,12 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use super::{epub, htmlsafe, pdf, sheetfit, textclip, Ctx, Input, Produced};
+use super::{delimited, epub, htmlsafe, pdf, sheetfit, sheets, textclip, Ctx, Input, Produced};
 use crate::catalog::{category_of, Category};
 use crate::deps::require;
 use crate::events::{ErrorCode, JobError, JobResult};
-use crate::fsops::{single_file_in, WorkDir};
-use crate::process::Cmd;
+use crate::fsops::{single_file_in, unique_path, WorkDir};
+use crate::process::{Cmd, RunOut};
 
 /// `file://` URL for a local path (percent-encoding unsafe bytes).
 pub fn file_url(p: &Path) -> String {
@@ -44,10 +44,22 @@ fn lo_filter(target: &str) -> Option<&'static str> {
     })
 }
 
+/// LibreOffice `--infilter` for a source file on its way to `target`.
+fn source_filter(src: &Path, ext: &str, target: &str) -> JobResult<Option<&'static str>> {
+    if ext != "csv" {
+        return Ok(lo_infilter(ext));
+    }
+    let bytes = std::fs::read(src)?;
+    let workbook = matches!(target, "xlsx" | "ods");
+    Ok(Some(delimited::csv_filter(
+        &String::from_utf8_lossy(&bytes),
+        workbook,
+    )))
+}
+
 /// LibreOffice `--infilter` for a source extension.
 fn lo_infilter(src: &str) -> Option<&'static str> {
     match src {
-        "csv" => Some("CSV:44,34,76"),
         "tsv" => Some("CSV:9,34,76"),
         "txt" => Some("Text (encoded):UTF8"),
         "html" => Some("HTML (StarWriter)"),
@@ -77,14 +89,14 @@ pub fn write_hardened_profile(profile: &Path) -> std::io::Result<()> {
     std::fs::write(user.join("registrymodifications.xcu"), LO_REGISTRY)
 }
 
-/// Run `soffice --convert-to` into `work/out/` and return the produced file.
-pub fn soffice(
+/// Run `soffice --convert-to` into `work/out/` and return that folder.
+fn soffice_run(
     ctx: &Ctx,
     src: &Path,
     convert_to: &str,
     infilter: Option<&str>,
     work: &WorkDir,
-) -> JobResult<PathBuf> {
+) -> JobResult<(PathBuf, RunOut)> {
     let so = require(ctx.deps, "soffice")?;
     let profile = WorkDir::system()?;
     write_hardened_profile(profile.path())?;
@@ -114,6 +126,18 @@ pub fn soffice(
         .arg(src)
         .env("SAL_USE_VCLPLUGIN", "svp")
         .run()?;
+    Ok((outdir, out))
+}
+
+/// Run `soffice --convert-to` in `work` and return the produced file.
+pub fn soffice(
+    ctx: &Ctx,
+    src: &Path,
+    convert_to: &str,
+    infilter: Option<&str>,
+    work: &WorkDir,
+) -> JobResult<PathBuf> {
+    let (outdir, out) = soffice_run(ctx, src, convert_to, infilter, work)?;
     match single_file_in(&outdir) {
         Ok(p) => Ok(p),
         Err(_) => {
@@ -385,6 +409,15 @@ fn effective_source(ctx: &Ctx, input: &Input, work: &WorkDir) -> JobResult<(Path
                 .map(|p| (p, "rtf".into()))
                 .ok_or_else(|| JobError::invalid_input("RTFD bundle has no TXT.rtf"))
         }
+        // The imports below always read UTF-8; Excel and Notepad often save something else.
+        ext @ ("csv" | "tsv" | "txt" | "md") => {
+            let Some(text) = crate::textenc::decode_foreign(&std::fs::read(&input.path)?) else {
+                return Ok((input.path.clone(), ext.into()));
+            };
+            let p = work.join(&format!("source.{ext}"));
+            std::fs::write(&p, text)?;
+            Ok((p, ext.into()))
+        }
         "epub" => {
             if ctx.deps.has("pandoc") {
                 return Ok((input.path.clone(), "epub".into()));
@@ -540,7 +573,76 @@ pub fn convert(ctx: &Ctx, input: &Input, target: &str) -> JobResult<Produced> {
                 staged.take_from(&produced)?;
                 return Ok(staged.commit()?.into());
             }
-            soffice_to_output(ctx, input, &src, filter, lo_infilter(&src_ext), target)
+            if matches!(src_ext.as_str(), "xlsx" | "xls" | "ods") && matches!(target, "csv" | "tsv")
+            {
+                ctx.progress(None, "Converting with LibreOffice");
+                if let Some(done) = every_sheet(ctx, input, &src, target, &work)? {
+                    return Ok(done);
+                }
+            }
+            let infilter = source_filter(&src, &src_ext, target)?;
+            soffice_to_output(ctx, input, &src, filter, infilter, target)
+        }
+    }
+}
+
+/// A workbook's sheets as CSV or TSV: one filled sheet becomes `stem.csv`,
+/// several become `stem-sheets/stem-<sheet>.csv`, and empty ones are left out.
+/// `None` when there is at most one sheet or nothing in any of them, so the
+/// plain conversion of the first sheet gives the same result.
+fn every_sheet(
+    ctx: &Ctx,
+    input: &Input,
+    src: &Path,
+    target: &str,
+    work: &WorkDir,
+) -> JobResult<Option<Produced>> {
+    let flat_work = WorkDir::new_in(work.path())?;
+    let flat = std::fs::read_to_string(soffice(ctx, src, "fods", None, &flat_work)?)?;
+    let (plain, names) = sheets::with_plain_names(&flat);
+    if names.len() < 2 {
+        return Ok(None);
+    }
+    let book = work.join("book.fods");
+    std::fs::write(&book, plain)?;
+    drop(flat_work);
+    let separator = if target == "tsv" { 9 } else { 44 };
+    // The last token asks for every sheet; the ones before it are the defaults.
+    let filter = format!(
+        "csv:Text - txt - csv (StarCalc):{separator},34,76,1,,0,false,true,true,false,false,-1"
+    );
+    let sheet_work = WorkDir::new_in(work.path())?;
+    let (dir, _) = soffice_run(ctx, &book, &filter, None, &sheet_work)?;
+    let mut filled = Vec::new();
+    let mut written = 0;
+    for (i, name) in names.iter().enumerate() {
+        let file = dir.join(format!("book-s{i}.csv"));
+        // Cached copies of linked workbooks are listed like sheets but not exported.
+        let Ok(content) = std::fs::read(&file) else {
+            continue;
+        };
+        written += 1;
+        if !sheets::is_blank(&content) {
+            filled.push((file, name));
+        }
+    }
+    if written == 0 {
+        return Err(JobError::tool_failed("LibreOffice exported no sheets"));
+    }
+    match filled.as_slice() {
+        [] => Ok(None),
+        [(file, _)] => {
+            let staged = input.stage("", target)?;
+            staged.take_from(file)?;
+            Ok(Some(staged.commit()?.into()))
+        }
+        _ => {
+            let staged = input.stage_dir("-sheets")?;
+            for (file, name) in &filled {
+                let stem = sheets::file_stem(input.stem(), name);
+                std::fs::rename(file, unique_path(staged.path(), &stem, target))?;
+            }
+            Ok(Some(staged.commit()?.into()))
         }
     }
 }
@@ -550,12 +652,13 @@ pub fn convert(ctx: &Ctx, input: &Input, target: &str) -> JobResult<Produced> {
 /// every sheet one page wide), then printed. Falls back to a direct
 /// conversion when the flat ODS step fails.
 fn spreadsheet_pdf(ctx: &Ctx, src: &Path, src_ext: &str, work: &WorkDir) -> JobResult<PathBuf> {
+    let infilter = source_filter(src, src_ext, "pdf")?;
     let flat_work = WorkDir::new_in(work.path())?;
-    let flat = soffice(ctx, src, "fods", lo_infilter(src_ext), &flat_work)
+    let flat = soffice(ctx, src, "fods", infilter, &flat_work)
         .ok()
         .and_then(|p| std::fs::read_to_string(p).ok());
     let Some(flat) = flat else {
-        return soffice(ctx, src, "pdf", lo_infilter(src_ext), work);
+        return soffice(ctx, src, "pdf", infilter, work);
     };
     let sheet = work.join("sheet.fods");
     std::fs::write(&sheet, sheetfit::fit_pages(&flat).unwrap_or(flat))?;

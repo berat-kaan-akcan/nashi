@@ -950,6 +950,10 @@
         <translation>Cette archive est protégée par un mot de passe.</translation>
     </message>
     <message>
+        <source>This file is a playlist, not a media file.</source>
+        <translation>Ce fichier est une liste de lecture, pas un fichier multimédia.</translation>
+    </message>
+    <message>
         <source>The password is incorrect, or the archive is damaged.</source>
         <translation>Le mot de passe est incorrect, ou l’archive est endommagée.</translation>
     </message>
