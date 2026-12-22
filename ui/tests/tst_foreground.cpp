@@ -1,13 +1,121 @@
 #include "foregroundwatcher.h"
 
+#include <QDBusConnection>
 #include <QJSEngine>
+#include <QProcess>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTest>
+#include <QTimer>
+
+// KWin's /Scripting: a script that was unloaded is only gone a moment later,
+// and until then loading one with the same name is refused with -1.
+class FakeKWin : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.kde.kwin.Scripting")
+public:
+    QStringList loaded;
+    bool stuck = false;
+    int loadCalls = 0;
+public Q_SLOTS:
+    bool unloadScript(const QString &name)
+    {
+        if (!loaded.contains(name))
+            return false;
+        if (!stuck)
+            QTimer::singleShot(50, this, [this, name] { loaded.removeAll(name); });
+        return true;
+    }
+    int loadScript(const QString &, const QString &name)
+    {
+        ++loadCalls;
+        if (loaded.contains(name))
+            return -1;
+        loaded.append(name);
+        return 0;
+    }
+};
 
 class TestForeground : public QObject
 {
     Q_OBJECT
+    QProcess m_daemon; // a bus of our own, never the user's
+    QString m_noBus;
+
+    bool startBus()
+    {
+        const QString program = QStandardPaths::findExecutable(QStringLiteral("dbus-daemon"));
+        if (program.isEmpty())
+            return false;
+        m_daemon.start(program, {QStringLiteral("--session"), QStringLiteral("--nofork"), QStringLiteral("--print-address")});
+        if (!m_daemon.waitForReadyRead(5000))
+            return false;
+        // Before the first use of QDBusConnection::sessionBus().
+        qputenv("DBUS_SESSION_BUS_ADDRESS", m_daemon.readLine().trimmed());
+        return QDBusConnection::sessionBus().isConnected();
+    }
+
 private Q_SLOTS:
+    void initTestCase()
+    {
+        if (!startBus())
+            m_noBus = QStringLiteral("no dbus-daemon");
+    }
+
+    void cleanupTestCase()
+    {
+        m_daemon.kill();
+        m_daemon.waitForFinished();
+    }
+
+    // A Nashi that was killed leaves its script in KWin.
+    void replacesTheScriptOfANashiThatWasKilled()
+    {
+        if (!m_noBus.isEmpty())
+            QSKIP(qPrintable(m_noBus));
+        FakeKWin kwin;
+        kwin.loaded = {QStringLiteral("nashi-foreground")};
+        QDBusConnection bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("fake-kwin"));
+        QVERIFY(bus.registerObject(QStringLiteral("/Scripting"), &kwin, QDBusConnection::ExportAllSlots));
+        QVERIFY(bus.registerService(QStringLiteral("org.kde.KWin")));
+
+        ForegroundWatcher w;
+        w.start(QStringLiteral("/n"));
+        QTRY_VERIFY(w.available());
+        QCOMPARE(kwin.loaded, QStringList{QStringLiteral("nashi-foreground")});
+        const int calls = kwin.loadCalls;
+        QTest::qWait(300);
+        QCOMPARE(kwin.loadCalls, calls); // no more once it is loaded
+
+        w.stop();
+        QTRY_VERIFY(kwin.loaded.isEmpty());
+        QVERIFY(!w.available());
+        bus.unregisterService(QStringLiteral("org.kde.KWin"));
+        bus.unregisterObject(QStringLiteral("/Scripting"));
+    }
+
+    void givesUpWhenKWinKeepsRefusing()
+    {
+        if (!m_noBus.isEmpty())
+            QSKIP(qPrintable(m_noBus));
+        FakeKWin kwin;
+        kwin.loaded = {QStringLiteral("nashi-foreground")};
+        kwin.stuck = true;
+        QDBusConnection bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("fake-kwin"));
+        QVERIFY(bus.registerObject(QStringLiteral("/Scripting"), &kwin, QDBusConnection::ExportAllSlots));
+        QVERIFY(bus.registerService(QStringLiteral("org.kde.KWin")));
+
+        ForegroundWatcher w;
+        w.start(QStringLiteral("/n"));
+        QTRY_COMPARE(kwin.loadCalls, ForegroundWatcher::kLoadTries);
+        QTest::qWait(300);
+        QCOMPARE(kwin.loadCalls, ForegroundWatcher::kLoadTries);
+        QVERIFY(!w.available());
+        bus.unregisterService(QStringLiteral("org.kde.KWin"));
+        bus.unregisterObject(QStringLiteral("/Scripting"));
+    }
+
     void fullScreenWindowsPauseTheWheel()
     {
         ForegroundWatcher w;

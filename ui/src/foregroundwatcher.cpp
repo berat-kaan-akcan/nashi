@@ -25,6 +25,16 @@ QDBusMessage scripting(const char *method)
                                           QStringLiteral("org.kde.kwin.Scripting"), QLatin1String(method));
 }
 
+QString scriptDir()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/kwin");
+}
+
+QString scriptFile()
+{
+    return scriptDir() + QStringLiteral("/foreground.js");
+}
+
 bool isOwn(const QString &name)
 {
     return name == QLatin1String("nashi") || name == QLatin1String("io.github.beratkaanakcan.nashi");
@@ -50,6 +60,9 @@ bool holdsFiles(const QString &name)
 ForegroundWatcher::ForegroundWatcher(QObject *parent)
     : QObject(parent)
 {
+    m_retry.setSingleShot(true);
+    m_retry.setInterval(100);
+    connect(&m_retry, &QTimer::timeout, this, &ForegroundWatcher::tryLoad);
 }
 
 ForegroundWatcher::~ForegroundWatcher()
@@ -114,10 +127,10 @@ void ForegroundWatcher::start(const QString &path)
 
 void ForegroundWatcher::load()
 {
+    m_retry.stop();
     QDBusConnection bus = QDBusConnection::sessionBus();
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/kwin");
-    QDir().mkpath(dir);
-    const QString file = dir + QStringLiteral("/foreground.js");
+    QDir().mkpath(scriptDir());
+    const QString file = scriptFile();
     QFile out(file);
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         qCWarning(lcForeground) << "cannot write" << file;
@@ -126,16 +139,28 @@ void ForegroundWatcher::load()
     out.write(script(bus.baseService(), m_path).toUtf8());
     out.close();
 
-    // One left by a Nashi that crashed would report to nobody, and keeps the name.
+    // One left by a Nashi that was killed would report to nobody, and keeps the name.
     QDBusMessage unload = scripting("unloadScript");
     unload << QLatin1String(kPlugin);
     bus.asyncCall(unload);
+    m_triesLeft = kLoadTries;
+    tryLoad();
+}
+
+void ForegroundWatcher::tryLoad()
+{
+    --m_triesLeft;
     QDBusMessage loadScript = scripting("loadScript");
-    loadScript << file << QLatin1String(kPlugin);
-    auto *pending = new QDBusPendingCallWatcher(bus.asyncCall(loadScript), this);
+    loadScript << scriptFile() << QLatin1String(kPlugin);
+    auto *pending = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(loadScript), this);
     connect(pending, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *call) {
         call->deleteLater();
         const QDBusPendingReply<int> id = *call;
+        // KWin removes an unloaded script a moment later and refuses its name until then.
+        if (!id.isError() && id.value() < 0 && m_triesLeft > 0) {
+            m_retry.start();
+            return;
+        }
         if (id.isError() || id.value() < 0) {
             qCWarning(lcForeground) << "KWin refused the script:" << id.error().message();
             return;

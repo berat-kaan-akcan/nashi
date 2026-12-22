@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QStringList>
+#include <QTimer>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 class QDBusServiceWatcher;
@@ -23,6 +24,7 @@ class ForegroundWatcher : public QObject
 
 public:
     static constexpr int kMaxRecentApps = 8;
+    static constexpr int kLoadTries = 20; // 100 ms apart
 
     explicit ForegroundWatcher(QObject *parent = nullptr);
     ~ForegroundWatcher() override;
@@ -50,11 +52,14 @@ Q_SIGNALS:
 
 private:
     void load();
+    void tryLoad();
     void setLoaded(bool on);
     void update();
 
     QDBusServiceWatcher *m_watcher = nullptr;
     QString m_path;
+    QTimer m_retry;
+    int m_triesLeft = 0;
     bool m_loaded = false;
     bool m_pauseFullScreen = true;
     QStringList m_pausedApps;
