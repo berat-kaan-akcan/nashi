@@ -53,6 +53,8 @@ Görüntüler gerçek arayüzün offscreen çıktılarıdır (`NASHI_SCREENSHOT_
 - **Web indirme:** linkten video, ses veya görsel (`Ctrl+Shift+D`)
 - **Float rafı:** ekran kenarında dosya tutma rafı
 - **Pencere yerleştirme:** `nashi --windows` ile pencereyi yarıya, köşeye veya üçte bire taşıma (yalnızca KDE Plasma)
+- **Size göre çark:** kullanmadığınız biçim, araç ve işlemleri gizleme; tam ekran pencerelerde veya seçtiğiniz uygulamalarda çarkı kapatma (yalnızca KDE Plasma)
+- **Sağlama toplamı:** `nashi-cli hash DOSYA…` yazdırır, `nashi-cli hash --verify LİSTE` doğrular
 - **Dolphin ve Nautilus** sağ tık menüleri, "Birlikte aç → Nashi"
 - Türkçe, İngilizce ve Fransızca arayüz, açık ve koyu tema
 

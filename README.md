@@ -53,6 +53,8 @@ Beyond the wheel:
 - **Web download:** video, audio or images from a link (`Ctrl+Shift+D`)
 - **Float shelf:** a file shelf pinned to the screen edge
 - **Window placement:** `nashi --windows` snaps a window to a half, corner or third (KDE Plasma only)
+- **Your own wheel:** hide the formats, tools and actions you never use; no wheel over full-screen windows or the apps you choose (KDE Plasma only)
+- **Checksums:** `nashi-cli hash FILE…` prints them, `nashi-cli hash --verify LIST` checks them
 - **Dolphin and Nautilus** right-click menus, and "Open with → Nashi"
 - Turkish, English and French UI, light and dark theme
 
