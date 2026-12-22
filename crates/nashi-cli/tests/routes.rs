@@ -775,3 +775,32 @@ fn text_that_is_not_utf8_keeps_its_letters() {
     r.ok();
     assert_eq!(read(&r.one()), "Çağrı şış\n");
 }
+
+#[test]
+fn subtitles_that_are_not_utf8_keep_their_letters() {
+    let d = tempfile::tempdir().unwrap();
+    let turkish = d.path().join("cp1254.srt");
+    std::fs::write(
+        &turkish,
+        b"1\r\n00:00:01,000 --> 00:00:02,000\r\n\xc7a\xf0r\xfd \xfe\xfd\xfe\r\n",
+    )
+    .unwrap();
+    let utf16 = d.path().join("utf16.srt");
+    let mut bytes = vec![0xff, 0xfe];
+    bytes.extend(
+        "1\r\n00:00:01,000 --> 00:00:02,000\r\nÇağrı şış\r\n"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes),
+    );
+    std::fs::write(&utf16, bytes).unwrap();
+    for input in [&turkish, &utf16] {
+        let before = hash(input);
+        for target in ["vtt", "txt"] {
+            let r = convert(target, &[input]);
+            r.ok();
+            let out = read(&r.one());
+            assert!(out.trim_end().ends_with("Çağrı şış"), "{target}: {out}");
+        }
+        assert_eq!(hash(input), before);
+    }
+}

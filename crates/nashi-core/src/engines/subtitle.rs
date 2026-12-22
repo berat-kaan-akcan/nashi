@@ -355,7 +355,11 @@ pub fn to_txt(cues: &[Cue]) -> String {
 pub fn convert(ctx: &Ctx, input: &Input, target: &str) -> JobResult<PathBuf> {
     ctx.progress(None, "Converting");
     let raw = std::fs::read(&input.path)?;
-    let text = String::from_utf8_lossy(&raw);
+    // Older subtitle files are often in a Windows code page.
+    let text = match crate::textenc::decode_foreign(&raw) {
+        Some(text) => text.into(),
+        None => String::from_utf8_lossy(&raw),
+    };
     let cues = parse(&text);
     if cues.is_empty() {
         return Err(JobError::invalid_input("no subtitle cues found"));
