@@ -102,6 +102,26 @@ fn anything_not_confirmed_fails_the_check() {
     assert_eq!(nashi(d.path(), &["--verify", "missing"]).0, 1);
 }
 
+/// A list from someone else must not be able to print lines of its own.
+#[test]
+fn names_in_a_list_cannot_fake_results_or_control_the_terminal() {
+    let d = tempfile::tempdir().unwrap();
+    let digest = "d41d8cd98f00b204e9800998ecf8427e";
+    let list = d.path().join("SUMS");
+    std::fs::write(
+        &list,
+        format!("\\{digest}  x\\nsetup.bin: OK\n{digest}  \u{1b}[2K\u{9b}1Aevil\n"),
+    )
+    .unwrap();
+    let (code, text) = nashi(d.path(), &["--verify", "SUMS"]);
+    assert_eq!(code, 1);
+    assert_eq!(
+        text,
+        "\\x\\nsetup.bin: OK: FAILED open or read\n\
+         \\\\x1b[2K\\x9b1Aevil: FAILED open or read\n"
+    );
+}
+
 #[test]
 fn unreadable_files_and_wrong_usage() {
     let d = tempfile::tempdir().unwrap();

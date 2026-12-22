@@ -93,6 +93,26 @@ pub fn line(digest: &str, path: &Path) -> Vec<u8> {
     out
 }
 
+/// A name from a list, safe to print: escaped as in [`line()`], and other control
+/// characters as `\\x1b`, so it stays on its line and cannot steer a terminal.
+pub fn shown(path: &Path) -> String {
+    let name = path.to_string_lossy();
+    if !name.chars().any(|c| c == '\\' || c.is_control()) {
+        return name.into_owned();
+    }
+    let mut out = String::from("\\");
+    for c in name.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => out.push_str(&format!("\\x{:02x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// One line of a checksum list.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Entry {

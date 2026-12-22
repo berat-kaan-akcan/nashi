@@ -412,7 +412,7 @@ fn hash_verify(list: &Path, chosen: Option<checksum::Algorithm>, json: bool) -> 
                 "unreadable" => "FAILED open or read",
                 _ => "FAILED (the digest has the wrong length)",
             };
-            out!("{}: {text}", path.display());
+            out!("{}: {text}", checksum::shown(&path));
         }
         results.push((path, status));
     }
